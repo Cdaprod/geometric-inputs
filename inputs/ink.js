@@ -1,6 +1,7 @@
 "use strict";
 // Independent drawing surface: raw finger strokes are source evidence, not solved CAD.
 (() => {
+  if(matchMedia("(min-width: 651px)").matches)$("ink-tools").open=false;
   const pad=$("ink-pad"), NS="http://www.w3.org/2000/svg";
   let strokes=[], activeInk=null, stage="freehand";
   const msg=(s)=>{$("ink-status").textContent=s;};

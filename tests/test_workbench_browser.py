@@ -163,6 +163,7 @@ class BrowserTests(unittest.TestCase):
             page.locator("#open").click()
             handle=page.locator('#canvas [data-port="end"]')
             expect(handle).to_be_visible()
+            handle.scroll_into_view_if_needed()
             box=handle.bounding_box()
             x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
             page.mouse.move(x,y); page.mouse.down(); page.mouse.move(x+30,y-12,steps=4); page.mouse.up()

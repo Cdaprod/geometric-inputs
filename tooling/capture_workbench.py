@@ -40,7 +40,7 @@ def capture(out):
                 page = browser.new_page(viewport={"width":1440,"height":1000}, device_scale_factor=1)
                 page.goto(f"http://127.0.0.1:{port}/inputs/index.html")
                 expect(page.locator("#connection")).to_have_text("Local workbench")
-                page.locator("#ink-tools summary").click()
+                page.locator("#ink-tools").evaluate("(el) => { el.open = false; }")
                 page.locator("#open").click()
                 expect(page.locator("#canvas .entity-shape")).to_have_count(6)
                 page.locator("#create-tools summary").click()

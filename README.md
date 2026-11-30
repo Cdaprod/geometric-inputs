@@ -38,3 +38,7 @@ CI discovers input workspaces dynamically, checks the namespace, and produces a 
 ## Manufacturing boundary
 
 Neptune Observatory is a downstream fabrication destination, not the creative origin. No direct delivery, slicing, or printing is configured here. The drill sleeve workspace is precision-tooling exploration, not an approved FDM rotating adapter.
+
+## Continuous reference reconciliation
+
+Append requests or corrections to `input.md` and add images directly to `inputs/NAME/`. A changed source snapshot creates a new candidate; unchanged control maps can be reused. The previous accepted reference baseline is never replaced automatically. See [reference operation](templates/operations/reference-constraints/README.md) and [pipeline design](templates/operations/reference-constraints/PIPELINE.md). CI publishes candidate files for review, not automatic repository commits. Image interpretation and CAD remain separate future operations.

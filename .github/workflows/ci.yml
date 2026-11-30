@@ -1,4 +1,4 @@
-name: Input discovery
+name: Input discovery and reference reconciliation
 on:
   push:
   pull_request:
@@ -16,10 +16,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s tests -p test_inputs.py -v
       - run: python -m tooling.inputs validate
       - run: python -m tooling.inputs inventory > "$RUNNER_TEMP/input-inventory.json"
       - uses: actions/upload-artifact@v4
         with:
           name: inventory-${{ matrix.python-version }}
           path: ${{ runner.temp }}/input-inventory.json
+  reference-reconciliation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r templates/operations/reference-constraints/requirements.txt
+      - run: python -m unittest discover -s tests -p test_reconcile.py -v
+      - run: python -m tooling.reconcile > "$RUNNER_TEMP/reconciliation.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-candidates
+          path: |
+            ${{ runner.temp }}/reconciliation.json
+            inputs/*/output/constraints/**
+            inputs/*/output/revisions/**

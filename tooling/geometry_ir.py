@@ -465,6 +465,39 @@ def render_svg(raw):
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" fill="none" stroke="black" stroke-width="0.2">\n'+"\n".join(sorted(shapes))+"\n</svg>\n"
 
 
+def render_preview_svg(raw, solved_geometry):
+    """Fit an independently verified candidate; keep source SVG identity unchanged."""
+    d, issues = parse(raw)
+    if issues:
+        raise ValueError(issues[0].code.value)
+    problems = verify(d, solved_geometry)
+    if problems:
+        raise ValueError(problems[0].code.value)
+    points = []
+    for e in solved_geometry:
+        if e["type"] == "line":
+            points.extend((e["start"], e["end"]))
+        else:
+            cx, cy = e["center"]
+            radius = _radius(e)
+            # Fit supporting circle for arcs; never clip the trimmed curve.
+            points.extend(((cx-radius, cy-radius), (cx+radius, cy+radius)))
+    xs, ys = [p[0] for p in points], [-p[1] for p in points]
+    width, height = max(max(xs)-min(xs), MIN_FEATURE), max(max(ys)-min(ys), MIN_FEATURE)
+    pad = max(width, height) * .15
+    # At extreme coordinate magnitudes, retain enough precision to avoid clipping.
+    def fmt(v):
+        return f"{float(v):.10f}".rstrip("0").rstrip(".") or "0"
+    x, y, w, h = min(xs)-pad, min(ys)-pad, width+2*pad, height+2*pad
+    view = " ".join(fmt(v) for v in (x,y,w,h))
+    rect = f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(w)}" height="{fmt(h)}" fill="#f7f9fa" stroke="none"/>'
+    stroke = fmt(max(w,h)/350)
+    return (render_svg({**d, "entities": solved_geometry})
+            .replace('viewBox="-100 -100 200 200"', f'viewBox="{view}" width="800"')
+            .replace('stroke="black" stroke-width="0.2">\n',
+                     f'stroke="#0d9488" stroke-width="{stroke}">\n{rect}\n'))
+
+
 def context_hash(sources):
     return _hash(sorted([{"path":s["path"],"sha256":s["sha256"]} for s in sources if s["path"]!="geometry.ir.json"],key=lambda s:s["path"]))
 

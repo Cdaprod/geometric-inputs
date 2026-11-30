@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "units": "mm",
+  "context_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "entities": [
+    {
+      "id": "bottom",
+      "type": "line",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "start": [
+        -45,
+        -27
+      ],
+      "end": [
+        45,
+        -27
+      ]
+    },
+    {
+      "id": "right",
+      "type": "line",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "start": [
+        45,
+        -27
+      ],
+      "end": [
+        45,
+        27
+      ]
+    },
+    {
+      "id": "top",
+      "type": "line",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "start": [
+        45,
+        27
+      ],
+      "end": [
+        -45,
+        27
+      ]
+    },
+    {
+      "id": "left",
+      "type": "line",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "start": [
+        -45,
+        27
+      ],
+      "end": [
+        -45,
+        -27
+      ]
+    },
+    {
+      "id": "holeleft",
+      "type": "circle",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "center": [
+        -30,
+        0
+      ],
+      "radius": 5
+    },
+    {
+      "id": "holeright",
+      "type": "circle",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "center": [
+        30,
+        0
+      ],
+      "radius": 5
+    }
+  ],
+  "constraints": [
+    {
+      "id": "join1",
+      "type": "coincident",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "bottom",
+          "port": "end"
+        },
+        {
+          "entity": "right",
+          "port": "start"
+        }
+      ]
+    },
+    {
+      "id": "join2",
+      "type": "coincident",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "right",
+          "port": "end"
+        },
+        {
+          "entity": "top",
+          "port": "start"
+        }
+      ]
+    },
+    {
+      "id": "join3",
+      "type": "coincident",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "top",
+          "port": "end"
+        },
+        {
+          "entity": "left",
+          "port": "start"
+        }
+      ]
+    },
+    {
+      "id": "join4",
+      "type": "coincident",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "left",
+          "port": "end"
+        },
+        {
+          "entity": "bottom",
+          "port": "start"
+        }
+      ]
+    },
+    {
+      "id": "horizontal1",
+      "type": "horizontal",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "bottom"
+        }
+      ]
+    },
+    {
+      "id": "horizontal2",
+      "type": "horizontal",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "top"
+        }
+      ]
+    },
+    {
+      "id": "vertical1",
+      "type": "vertical",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "left"
+        }
+      ]
+    },
+    {
+      "id": "vertical2",
+      "type": "vertical",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "right"
+        }
+      ]
+    },
+    {
+      "id": "equalholes",
+      "type": "equal",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "holeleft"
+        },
+        {
+          "entity": "holeright"
+        }
+      ]
+    },
+    {
+      "id": "width",
+      "type": "distance",
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "confidence": 1,
+      "refs": [
+        {
+          "entity": "bottom",
+          "port": "start"
+        },
+        {
+          "entity": "bottom",
+          "port": "end"
+        }
+      ],
+      "value": 90
+    }
+  ],
+  "unresolved": []
+}

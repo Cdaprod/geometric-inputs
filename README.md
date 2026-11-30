@@ -2,6 +2,64 @@
 
 A filesystem-first workspace for evolving creative geometric ideas. No CAD application, manifest, CLI, or project template is needed to begin.
 
+## Visual geometry workbench
+
+![Actual Chromium screenshot of the geometry workbench with a synthetic sketch](docs/assets/workbench-preview.jpg)
+
+*Captured from the running index page using a synthetic demonstration workspace; no user input was modified.*
+
+The shared [inputs/index.html](inputs/index.html) is an optional local sketch editor. **Images are not required.** For discovery, creating workspaces, editing and saving, start the local service from the repository root:
+
+```sh
+python -m pip install -r templates/operations/geometry-ir/requirements.txt
+python -m tooling.workbench
+```
+
+Visit [the local workbench](http://127.0.0.1:8765/inputs/index.html) on the same computer.
+
+### Work visually — no images required
+
+1. Expand **Create workspace**, enter an uppercase name (e.g. CABLEGUIDE), and describe the idea. The page creates only `inputs/CABLEGUIDE/input.md` and opens an empty unitless sketch.
+2. Add lines, circles or arcs. Select an entity, drag its control points or edit numeric coordinates, and add constraints as needed. Keep scale unknown unless you know the dimensions.
+3. Enter a design rationale and select **Verify candidate**. The checked solver result appears as a dashed overlay; **Use solved geometry** copies it into the editable draft.
+4. Select **Save proposal** to write `geometry.ir.json` and a content-addressed `workbench-edit-*.json` evidence record. The service never overwrites historical output or accepts a candidate.
+5. Use **Input journal → Append to input.md** for additional natural-language requirements. Changes invalidate prior source context; stale proposals are viewable but cannot be silently rebased.
+6. Review and commit the changed files normally. See [the workbench contract](docs/design/visual-workbench.md).
+
+If you open index.html directly without the service, you can create or import a portable sketch and download draft JSON; repository discovery, directory creation, validation and write-back require the local service. This is not a hosted remote editor.
+
+### Work without the visual interface
+
+Use Finder, GitHub, a terminal, Freeform or any CAD tool. For example, from the repository root:
+
+```sh
+mkdir -p inputs/CABLEGUIDE
+printf '# Cable guide\n\nExplore a removable cable support.\n' > inputs/CABLEGUIDE/input.md
+git add inputs/CABLEGUIDE
+git commit -m "Establish cable guide input"
+```
+
+Only run the example for a new workspace; do not overwrite an existing journal. Add references directly whenever available. Append corrections to input.md, or submit a source-bound IR as described in the [Geometry IR operation guide](templates/operations/geometry-ir/README.md).
+
+To process locally rather than rely on CI:
+
+```sh
+python -m pip install -r templates/operations/reference-constraints/requirements.txt
+python -m pip install -r templates/operations/geometry-ir/requirements.txt
+python -m tooling.inputs validate
+python -m tooling.reconcile
+```
+
+Reconciliation writes candidate outputs when applicable; unresolved metric geometry blocks promotion. Review and commit selected generated files explicitly. Text-only input is valid but does not automatically become geometry until an interpreter or a human supplies a proposal.
+
+![Generated reference diagram of supported geometry entities and constraints](docs/assets/geometry-vocabulary.svg)
+
+### Verified geometry preview
+
+![Synthetic rectangular plate with two equal-radius holes generated from a verified Geometry IR fixture](docs/assets/geometry-example.svg)
+
+This preview is generated from the [synthetic IR fixture](tests/fixtures/workbench-profile.json), not from a user reference. The diagrams are regenerated with `python -m tooling.render_docs` and checked in CI.
+
 ## Start an input workspace
 
 Create `inputs/ANYUPPERCASENAME/` and place your reference photographs, drawings, measurements, notes or existing CAD files directly in it. Commit them normally. Names match `^[A-Z]+$` (ASCII letters only, any nonzero length). A single image is enough. Git does not track empty folders, so add at least one file to publish a new input workspace.
@@ -26,7 +84,7 @@ Python 3.11+; no third-party packages needed for discovery.
 python -m tooling.inputs list
 python -m tooling.inputs inventory
 python -m tooling.inputs validate
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p test_inputs.py -v
 ```
 
 CI discovers input workspaces dynamically, checks the namespace, and produces a read-only SHA-256 inventory as a CI artifact. An inventory is not a provenance graph: future operations will explicitly record derivation relationships. CI does not write to the repository, run arbitrary user inputs, or fabricate parts.
@@ -45,4 +103,4 @@ Append requests or corrections to `input.md` and add images directly to `inputs/
 
 ## Geometry IR
 
-The optional [Geometry IR v1](docs/design/geometry-ir.md) is a typed planar proposal and verification contract. See [operation instructions](templates/operations/geometry-ir/README.md). Input images and notes do not require an IR; no model inference or CAD export runs automatically. Stale and unresolved geometry proposals block the candidate without overwriting earlier output.
+The optional [Geometry IR v1](docs/design/geometry-ir.md) is a typed planar proposal and verification contract. See [operation instructions](templates/operations/geometry-ir/README.md). Input images and notes do not require an IR; no model inference or CAD export runs automatically. Stale and unresolved geometry proposals block the candidate without overwriting earlier output. Verified geometry revisions include a fitted `geometry.preview.svg` alongside the IR and validation record.

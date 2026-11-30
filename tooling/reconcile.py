@@ -44,6 +44,26 @@ def write_once(path, record):
         temp.unlink()
 
 
+def write_text_once(path, content):
+    payload = content.encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise ValueError(f"immutable preview differs: {path}")
+        return
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(payload)
+        temp = Path(f.name)
+    try:
+        try:
+            os.link(temp, path)
+        except FileExistsError:
+            if path.read_bytes() != payload:
+                raise ValueError(f"immutable preview differs: {path}")
+    finally:
+        temp.unlink()
+
+
 def baseline(folder, allowed):
     pointer = "output/accepted.json"
     if pointer not in allowed:
@@ -66,9 +86,9 @@ def baseline(folder, allowed):
             raise ValueError("accepted revision has no verified geometry candidate")
         for name, sha in geometry.get("files", {}).items():
             p = f"output/revisions/{key}/{name}"
-            if name not in ("geometry.ir.json", "geometry.validation.json") or p not in allowed or file_hash(folder / p) != sha:
+            if name not in ("geometry.ir.json", "geometry.validation.json", "geometry.preview.svg") or p not in allowed or file_hash(folder / p) != sha:
                 raise ValueError("accepted geometry artifact missing or corrupt")
-        if set(geometry.get("files", {})) != {"geometry.ir.json", "geometry.validation.json"}:
+        if not {"geometry.ir.json", "geometry.validation.json"} <= set(geometry.get("files", {})):
             raise ValueError("accepted geometry record incomplete")
     for control in manifest["controls"]:
         rel = control["manifest"]
@@ -163,6 +183,10 @@ def reconcile(root, size=1024):
             if geometry_ir is not None:
                 write_once(revision_dir / "geometry.ir.json", geometry_ir)
                 files["geometry.ir.json"] = file_hash(revision_dir / "geometry.ir.json")
+            if geometry["status"] == "verified":
+                preview = gir.render_preview_svg(geometry_ir, geometry["solved_geometry"])
+                write_text_once(revision_dir / "geometry.preview.svg", preview)
+                files["geometry.preview.svg"] = file_hash(revision_dir / "geometry.preview.svg")
             record["geometry"] = {"status": geometry["status"], "canonical_hash": geometry["canonical_hash"], "files": files}
         if controls or blocked or gates or geometry is not None:
             write_once(manifest, record)

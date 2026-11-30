@@ -7,7 +7,7 @@ import unittest
 from hypothesis import given, settings, strategies as st
 
 from tooling.geometry_ir import (Code, canonical_hash, context_hash, evidence_errors,
-                                 parse, render_svg, validate, verify)
+                                 parse, render_svg, render_preview_svg, validate, verify)
 
 SOURCE = "a"*64
 CONTEXT = "b"*64
@@ -145,6 +145,16 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(evidence_errors(d,sources+[{"path":"new.jpg","sha256":CONTEXT}])[0].code,Code.STALE_CONTEXT)
         d["entities"][0]["source"]=CONTEXT
         self.assertEqual(evidence_errors(d,sources)[0].code,Code.UNKNOWN_SOURCE)
+
+    def test_preview_fits_far_geometry_and_rejects_corruption(self):
+        d=ir([ent("a","line",start=[1000,2000],end=[1050,2000])],
+             [con("h","horizontal",ref("a"))])
+        result=validate(d)
+        preview=render_preview_svg(d,result.solved_geometry)
+        self.assertIn('viewBox="992.5 -2007.5 65 15.00001"',preview)
+        result.solved_geometry[0]["end"]=[1050,2002]
+        with self.assertRaises(ValueError):
+            render_preview_svg(d,result.solved_geometry)
 
     def test_golden(self):
         folder=Path(__file__).with_name("fixtures")

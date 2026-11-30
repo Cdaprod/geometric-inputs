@@ -28,3 +28,11 @@
 - [ ] Configure and evaluate a real multimodal provider on camera and Freeform references; require explicit inference budgets and credentials.
 - [ ] Add explicit feature/solid modeling operations; no automatic extrusion or slicing of open planar profiles.
 - [ ] Authenticated remote write-back and conflict-safe browser Git integration.
+
+## DXF interoperability
+
+- [x] Exact bounded planar block expansion, endpoint graph and analytic intersection diagnostics.
+- [x] Direct editable ellipse and open clamped rational B-spline representations and native CAD export implementation.
+- [x] Layer visibility/exclusion and user-confirmed distance mapping; measured-extents SVG/DXF.
+- [ ] Extend nonlinear constraint solver and profile topology to direct curves; add periodic and fit-only splines after conformance tests.
+- [ ] Persistent layer semantics, nonuniform and mirrored blocks, angular/radial dimension semantics, face/nesting construction.

@@ -14,6 +14,7 @@ import tempfile
 
 from tooling.inputs import ROOT, discover, file_hash
 from tooling.geometry_ir import context_hash, parse
+from tooling import profile_topology, dimensioned, exact_curves
 
 MAX_BYTES = 25_000_000
 MAX_ENTITIES = 5000
@@ -59,6 +60,7 @@ def analytic(e,scale):
     return {"type":"arc","center":center,"start":a,"end":b}
 
 def sample(e):
+    if e["type"] in exact_curves.TYPES:return exact_curves.samples(e)
     if e["type"]=="line":
         return [e["start"],e["end"]]
     x,y=e["center"]
@@ -88,6 +90,36 @@ def svg(paths,omitted):
     lines+=['</g>',f'<text x="20" y="545" font-family="sans-serif" font-size="14" fill="#253642">Model-space curve preview; {omitted} entities omitted; not a manufacturing drawing.</text>','</svg>','']
     return "\n".join(lines)
 
+def expanded(model):
+    """Bounded expansion; only uniform XY scale/rotation/translation, no xrefs."""
+    count=0
+    def walk(e, chain, inherited, depth):
+        nonlocal count
+        count+=1
+        if count>MAX_ENTITIES or depth>8:raise ValueError("block expansion limit")
+        layer=e.dxf.layer if e.dxf.layer!="0" or inherited is None else inherited
+        if e.dxftype()!="INSERT":
+            yield e,chain,layer,None
+            return
+        name=e.dxf.name
+        block=e.block()
+        sx,sy,sz=e.dxf.xscale,e.dxf.yscale,e.dxf.zscale
+        if (block is None or name in chain or block.block.is_xref or block.block.is_xref_overlay or
+            not math.isclose(abs(sx),abs(sy),rel_tol=1e-10) or sx<=0 or sy<=0 or sz<=0 or
+            tuple(e.dxf.extrusion)!=(0.,0.,1.) or e.mcount!=1):
+            yield e,chain,layer,"unsupported block transform, array, recursion or xref"
+            return
+        skipped=[]
+        children=list(e.virtual_entities(skipped_entity_callback=lambda entity,reason:skipped.append(reason)))
+        if skipped:
+            yield e,chain,layer,"block expansion skipped entities"
+            return
+        for child in children:
+            yield from walk(child,chain+[name],layer,depth+1)
+    for e in model:
+        yield from walk(e,[],None,0)
+
+
 def inspect(source,out,context):
     import ezdxf
     from ezdxf.path import make_path
@@ -104,11 +136,13 @@ def inspect(source,out,context):
     factor=scale if scale is not None else 1.
     entities=[]; paths=[]; records=[]; unsupported=[]; closed=[]; dims=[]
     count=0
-    for e in model:
-        t=e.dxftype(); handle=str(e.dxf.handle)
-        record={"handle":handle,"type":t,"layer":e.dxf.layer}
+    native_curves=[]
+    for e,chain,layer,block_error in expanded(model):
+        t=e.dxftype(); handle=str(e.dxf.handle) if e.dxf.handle else "virtual-"+str(len(records)+1)
+        record={"handle":handle,"type":t,"layer":layer,"block_path":chain,"ir_ids":[]}
         records.append(record)
         try:
+            if block_error:raise ValueError(block_error)
             if t in ("LINE","CIRCLE","ARC"):
                 parts=[analytic(e,factor)]
                 if t=="CIRCLE":closed.append(handle)
@@ -124,20 +158,42 @@ def inspect(source,out,context):
                 if (e.closed if t=="LWPOLYLINE" else e.is_closed):closed.append(handle)
                 record["segment_count"]=len(parts)
             elif t in ("SPLINE","ELLIPSE"):
-                # Approximate display only; never silently flatten exact IR.
-                p=make_path(e)
-                raw=[]
-                for v in p.flattening(distance=.05/factor,segments=8):
-                    raw.append(point(v,factor))
-                    if len(raw)+count>MAX_POINTS:raise ValueError("preview point limit")
-                if len(raw)<2:raise ValueError("empty curve")
-                paths.append(raw);count+=len(raw)
-                unsupported.append({"handle":handle,"type":t,"reason":"preview_only"})
-                continue
+                # Preserve native parameters separately; do not mislabel as solvable IR.
+                if t=="ELLIPSE":
+                    native={"center":list(e.dxf.center),"major_axis":list(e.dxf.major_axis),
+                            "ratio":e.dxf.ratio,"start_param":e.dxf.start_param,"end_param":e.dxf.end_param,
+                            "extrusion":list(e.dxf.extrusion)}
+                else:
+                    native={"degree":e.dxf.degree,"flags":e.dxf.flags,
+                            "control_points":[[float(x) for x in p] for p in e.control_points],
+                            "fit_points":[[float(x) for x in p] for p in e.fit_points],
+                            "knots":[float(x) for x in e.knots],"weights":[float(x) for x in e.weights]}
+                native_curves.append({"handle":handle,"layer":layer,"type":t,"parameters":native})
+                try:
+                    parts=[exact_curves.from_dxf(e,factor,point)]
+                except ValueError:
+                    p=make_path(e)
+                    raw=[]
+                    for v in p.flattening(distance=.05/factor,segments=8):
+                        raw.append(point(v,factor))
+                        if len(raw)+count>MAX_POINTS:raise ValueError("preview point limit")
+                    if len(raw)<2:raise ValueError("empty curve")
+                    paths.append(raw);count+=len(raw)
+                    unsupported.append({"handle":handle,"type":t,"reason":"preview_only"})
+                    continue
             elif t in ANNOTATIONS:
                 if t=="DIMENSION":
-                    dims.append({"handle":handle,"layer":e.dxf.layer,"text":str(e.dxf.get("text",""))[:1000],
-                                 "dimension_type":int(e.dxf.dimtype)})
+                    annotation={"handle":handle,"layer":layer,"text":str(e.dxf.get("text",""))[:1000],
+                                 "dimension_type":int(e.dxf.dimtype)}
+                    if not chain and scale is not None and (e.dxf.dimtype&7) in (0,1) and annotation["text"] in ("","<>"):
+                        try:
+                            a,b=point(e.dxf.defpoint2,scale),point(e.dxf.defpoint3,scale)
+                            measure=float(e.get_measurement())*scale
+                            if measure>1e-5 and abs(measure-math.dist(a,b))<=1e-6:
+                                annotation["distance_candidate"]={"value":measure,"points":[a,b]}
+                        except (ValueError,TypeError,AttributeError,ArithmeticError):
+                            pass
+                    dims.append(annotation)
                 unsupported.append({"handle":handle,"type":t,"reason":"annotation_not_geometry"})
                 continue
             else:
@@ -147,10 +203,23 @@ def inspect(source,out,context):
             if count+n>MAX_POINTS or len(entities)+len(parts)>MAX_ENTITIES:
                 raise ValueError("geometry limit")
             for i,p in enumerate(parts):
-                entities.append({**p,"id":f"dxf{len(entities)+1}","source":context["source_sha256"],"confidence":1})
+                eid=f"dxf{len(entities)+1}"
+                entities.append({**p,"id":eid,"source":context["source_sha256"],"confidence":1})
+                record["ir_ids"].append(eid)
             paths.extend(local);count+=n
         except (ValueError,TypeError,ArithmeticError,AttributeError,NotImplementedError) as exc:
             unsupported.append({"handle":handle,"type":t,"reason":str(exc)[:200]})
+    # Match measured dimension definition points to explicit IR ports. No implicit constraint.
+    for annotation in dims:
+        candidate=annotation.get("distance_candidate")
+        if not candidate:continue
+        refs=[]
+        for p in candidate["points"]:
+            matches=[{"entity":e["id"],"port":port} for e in entities if e["type"] not in exact_curves.TYPES
+                     for port in ("start","end","center") if port in e and math.dist(e[port],p)<=1e-6]
+            refs.append(matches)
+        if all(refs):candidate["refs"]=refs
+        else:annotation.pop("distance_candidate")
     # A draft may omit annotations only, never unsupported geometry.
     blockers=[x for x in unsupported if x["reason"]!="annotation_not_geometry"]
     unresolved=[] if scale is not None else [{"quantity":"DXF physical units","source":context["source_sha256"],"confidence":0}]
@@ -158,6 +227,7 @@ def inspect(source,out,context):
            "context_sha256":context["context_sha256"],"entities":entities,"constraints":[],"unresolved":unresolved}
     parsed,issues=parse(draft)
     available=bool(parsed is not None and not blockers)
+    topology=profile_topology.analyze(entities,draft["units"]) if not blockers else {"status":"not_analyzed","reason":"unsupported_geometry"}
     metadata={"schema_version":1,"status":"imported","representation":"native_dxf_modelspace",
               "dxf_version":doc.dxfversion,"insunits":units,"units":draft["units"],"mm_per_source_unit":scale,
               "entity_types":dict(Counter(e.dxftype() for e in model)),
@@ -165,20 +235,23 @@ def inspect(source,out,context):
                          "off":l.is_off(),"frozen":l.is_frozen()} for l in doc.layers],
               "blocks":[{"name":b.name,"entity_count":len(b)} for b in doc.blocks],
               "entities":records,"dimensions":dims,"explicit_closed_entities":closed,
-              "unsupported":unsupported,"draft_available":available,
+              "unsupported":unsupported,"draft_available":available,"profile_topology":topology,"native_curves":native_curves,
               "limitations":["World XY model space only; layers are inventoried, not filtered",
                              "Closed flags do not prove valid nonintersecting profiles",
-                             "No block expansion, paper-space import, inferred constraints or solid reconstruction",
+                             "Uniform planar block expansion only; no paper-space import, inferred constraints or solid reconstruction",
                              "Spline and ellipse previews are sampled; original native curves remain in source"]}
     (out/"metadata.json").write_bytes(encode(metadata))
     (out/"dxf.preview.svg").write_text(svg(paths,len(unsupported)),encoding="utf-8")
     if available:
         (out/"geometry.draft.json").write_bytes(encode(parsed))
+        if not any(e["type"] in exact_curves.TYPES for e in parsed["entities"]):
+            (out/"dimensioned.svg").write_text(dimensioned.measured_svg(parsed),encoding="utf-8")
+            if parsed["units"]=="mm":dimensioned.measured_dxf(parsed,out/"dimensioned.dxf")
 
 def check(dest,ident):
     m=json.loads((dest/"manifest.json").read_text())
     names=set(m["files"])
-    if m["identity"]!=ident or names not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"}):
+    if m["identity"]!=ident or names not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg","dimensioned.dxf"}):
         raise ValueError("invalid DXF manifest")
     for n,h in m["files"].items():
         p=dest/n
@@ -198,6 +271,9 @@ def ingest(root):
             ident={"schema_version":1,"source_sha256":s["sha256"],"context_sha256":context_hash(item["inputs"]),
                    "implementation_sha256":file_hash(Path(__file__)),
                    "ir_sha256":file_hash(Path(__file__).with_name("geometry_ir.py")),
+                   "exact_curves_sha256":file_hash(Path(exact_curves.__file__)),
+                   "topology_sha256":file_hash(Path(profile_topology.__file__)),
+                   "dimensioned_sha256":file_hash(Path(dimensioned.__file__)),
                    "schema_sha256":file_hash(Path(__file__).with_name("geometry_ir.schema.json")),
                    "ezdxf":importlib.metadata.version("ezdxf")}
             key=hashlib.sha256(encode(ident)).hexdigest()

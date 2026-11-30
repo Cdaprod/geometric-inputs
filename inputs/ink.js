@@ -49,7 +49,8 @@
       if(strokes.length&&!confirm("Replace the current unsaved ink sketch with a sampled draft?"))return;
       const paths=[];
       for(const e of draft.entities){
-        if(e.type==="line")paths.push([e.start,e.end]);
+        if(["ellipse","spline"].includes(e.type))paths.push(directPoints(e));
+        else if(e.type==="line")paths.push([e.start,e.end]);
         else{
           const c=e.center,r=e.type==="circle"?e.radius:Math.hypot(e.start[0]-c[0],e.start[1]-c[1]);
           const a=e.type==="circle"?0:Math.atan2(e.start[1]-c[1],e.start[0]-c[0]);

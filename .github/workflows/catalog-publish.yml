@@ -31,6 +31,7 @@ jobs:
         with:
           name: step-report
           path: ${{ runner.temp }}/step-report.json
+      - run: python -m unittest discover -s tests -p test_profile_topology.py -v
       - run: python -m unittest discover -s tests -p test_dxf_ingest.py -v
       - run: python -m tooling.dxf_ingest --allow-blocked > "$RUNNER_TEMP/dxf-report.json"
       - uses: actions/upload-artifact@v4

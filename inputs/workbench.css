@@ -3,3 +3,5 @@
 .files img{display:block;max-width:100%;max-height:220px;object-fit:contain;border:1px solid var(--line);border-radius:5px}
 
 #ink-tools{margin:0 0 16px;padding:0 0 12px;border-top:0;border-bottom:1px solid var(--line)}#ink-pad{width:100%;height:auto;aspect-ratio:5/3;display:block;background:white;border:1px solid var(--line);border-radius:6px;touch-action:none;margin-top:10px}.ink-stroke{fill:none;stroke:#142832;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.ink-controls{display:grid;grid-template-columns:1fr;gap:2px}#ink-status{overflow-wrap:anywhere}
+
+#dxf-layer-controls input[type=checkbox]{width:auto;vertical-align:middle}#dxf-dimension-controls>div{margin:10px 0;padding:6px;border-top:1px solid var(--line)}

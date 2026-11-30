@@ -156,6 +156,22 @@ class GeometryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render_preview_svg(d,result.solved_geometry)
 
+    def test_direct_curve_invariants(self):
+        e=ent("ellipse","ellipse",center=[0,0],major_axis=[4,0],ratio=.5,start_param=0,sweep=6.283185307179586)
+        s=ent("spline","spline",degree=2,control_points=[[0,0],[1,2],[2,0]],knots=[0,0,0,1,1,1],weights=[1,1,1])
+        d=ir([e,s])
+        result=validate(d)
+        self.assertEqual(result.status,"verified")
+        self.assertEqual(result.dof,0)
+        self.assertEqual(canonical_hash(d),canonical_hash(rename(d)))
+        self.assertIn("<polyline",render_svg(d))
+        next(x for x in result.solved_geometry if x["id"]=="spline")["control_points"][1][1]=9
+        self.assertTrue(verify(d,result.solved_geometry))
+        bad=copy.deepcopy(d);bad["entities"][1]["degree"]=2.0
+        self.assertEqual(validate(bad).status,"invalid")
+        bad=copy.deepcopy(d);bad["constraints"]=[con("c","horizontal",ref("ellipse"))]
+        self.assertEqual(validate(bad).errors[0].code,Code.INVALID_REFERENCE)
+
     def test_golden(self):
         folder=Path(__file__).with_name("fixtures")
         d=json.loads((folder/"geometry-line.json").read_text())

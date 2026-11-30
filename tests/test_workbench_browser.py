@@ -88,6 +88,7 @@ class BrowserTests(unittest.TestCase):
             page.on("dialog",lambda dialog:dialog.accept())
             page.goto((self.root/"inputs/index.html").as_uri())
             expect(page.locator("#connection")).to_have_text("Offline / file")
+            expect(page.locator("#offline-tools")).to_have_attribute("open", "")
             page.locator("#import").set_input_files(str(self.folder/"geometry.ir.json"))
             expect(page.locator("#title")).to_have_text("Offline draft")
             expect(page.locator("#save")).to_be_disabled()

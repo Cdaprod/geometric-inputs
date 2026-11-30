@@ -28,6 +28,7 @@ function buttons() {
   $("save").disabled=$("check").disabled;
   for(const k of ["workspace","revision","open","new"])$(k).disabled=busy||!catalog.length;
   $("import").disabled=busy;
+  for(const field of document.querySelectorAll("#fields input,#raw,#note,#ctype,#refa,#refb,#mode,#distance,#constraints button")) field.disabled=busy||!draft;
 }
 function updateDraft(message="Draft changed. Verify before saving.") {
   dirty=true; solved=null; $("dirty").textContent="Unsaved draft"; $("validation").textContent="Not checked.";
@@ -211,5 +212,5 @@ $("check").addEventListener("click",()=>task(async()=>{const r=await api("/api/c
 $("save").addEventListener("click",()=>task(async()=>{const r=await api("/api/save",request());setDraft(r.loaded.ir,r.loaded);showResult(r.validation);await refreshCatalog(r.loaded.workspace);$("revision").value="geometry.ir.json";say("Saved source proposal and edit evidence. Review git diff, then commit both files.");}));
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
 buttons();draw();
-if(online)task(async()=>{try{await refreshCatalog();$("connection").textContent="Local workbench";say("Select a workspace and open an existing proposal, or create a new sketch.");}catch(e){$("connection").textContent="Offline / static";say("Repository service unavailable. Import and download an IR draft instead.",true);}});
-else{$("connection").textContent="Offline / file";say("Direct file mode: import an IR JSON, edit and download a draft. Start the local service for workspace discovery and saving.");}
+if(online)task(async()=>{try{await refreshCatalog();$("connection").textContent="Local workbench";say("Select a workspace and open an existing proposal, or create a new sketch.");}catch(e){$("connection").textContent="Offline / static";$("offline-tools").open=true;say("Repository service unavailable. Import and download an IR draft instead.",true);}});
+else{$("connection").textContent="Offline / file";$("offline-tools").open=true;say("Direct file mode: import an IR JSON, edit and download a draft. Start the local service for workspace discovery and saving.");}

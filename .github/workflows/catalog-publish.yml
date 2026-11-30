@@ -25,6 +25,12 @@ jobs:
       - run: python -m unittest discover -s tests -p test_cad_realize.py -v
       - run: python -m tooling.reconcile --allow-blocked > "$RUNNER_TEMP/reconciliation.json"
       - run: python -m tooling.cad_realize --report "$RUNNER_TEMP/reconciliation.json"
+      - run: python -m unittest discover -s tests -p test_features.py -v
+      - run: python -m tooling.features --report "$RUNNER_TEMP/reconciliation.json" > "$RUNNER_TEMP/feature-report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feature-report
+          path: ${{ runner.temp }}/feature-report.json
       - run: python -m unittest discover -s tests -p test_step_ingest.py -v
       - run: python -m tooling.step_ingest --allow-blocked > "$RUNNER_TEMP/step-report.json"
       - uses: actions/upload-artifact@v4

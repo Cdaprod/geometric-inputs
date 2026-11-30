@@ -106,7 +106,7 @@ async function openCurrent(blank=false) {
   const result=await api(query("/api/load",params)); setDraft(result.ir,result);
   if(!blank)setupDXF(w,params.path);
 }
-function visible(e){return !hiddenLayers.has(layerMap.get(e.id));}
+function visible(e){return !hiddenLayers.has(e.layer||layerMap.get(e.id));}
 function setupDXF(w,path){
   const info=(w.dxf_inspections||[]).find(x=>x.draft===path);
   if(!info)return;
@@ -191,7 +191,7 @@ function draw() {
   canvas.append(svg("line",{x1:box.x,y1:0,x2:box.x+box.width,y2:0,class:"axis"}),svg("line",{x1:0,y1:box.y,x2:0,y2:box.y+box.height,class:"axis"}));
   for(const e of draft?.entities||[]) {
     if(!visible(e))continue;
-    const el=shape(e,"entity-shape"+(e.id===selected?" selected":"")); if(!el)continue;
+    const el=shape(e,"entity-shape"+(e.construction?" construction":"")+(e.id===selected?" selected":"")); if(!el)continue;
     el.addEventListener("pointerdown",event=>{event.stopPropagation();if(busy)return;selected=e.id;refreshInspector();draw();});canvas.append(el);
   }
   for(const e of solved||[]) { if(!visible(e))continue;const el=shape(e,"solved");if(el)canvas.append(el); }
@@ -219,6 +219,8 @@ $("canvas").addEventListener("pointermove",event=>{
 for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("canvas").addEventListener(ev,()=>{drag=null;});
 function refreshFields() {
   const fields=$("fields"); fields.replaceChildren(); const e=active(); if(!e)return;
+  const label=document.createElement("label"),layer=document.createElement("input");label.textContent="Layer";layer.value=e.layer||"0";layer.maxLength=255;layer.addEventListener("change",()=>{e.layer=layer.value.trim()||"0";layerMap.set(e.id,e.layer);updateDraft();draw();});label.append(layer);fields.append(label);
+  const cl=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.checked=!!e.construction;cb.addEventListener("change",()=>{e.construction=cb.checked;updateDraft();draw();});cl.append(cb,document.createTextNode(" Construction geometry"));fields.append(cl);
   if(e.type==="spline"){const p=document.createElement("p");p.textContent="Edit control points, knots and weights in Advanced IR editing.";fields.append(p);}
   for(const k of ["start","end","center","radius","major_axis","ratio","start_param","sweep","confidence"])if(k in e){
     const row=document.createElement("div");row.className="field-row"; const values=Array.isArray(e[k])?e[k]:[e[k]];
@@ -239,7 +241,7 @@ function refreshInspector() {
   refreshFields();
   const refs=[];
   for(const e of draft?.entities||[]){
-    if(["ellipse","spline"].includes(e.type))continue;
+    if(["ellipse","spline"].includes(e.type)){for(const p of e.type==="ellipse"?["center","start","end"]:["start","end"])refs.push([e.id+":"+p,e.id+" · "+p]);continue;}
     refs.push([e.id,e.id+" (whole entity)"]);
     for(const p of ["start","end","center"])if(e[p])refs.push([e.id+":"+p,e.id+" · "+p]);
   }
@@ -267,9 +269,9 @@ function ref(value){const [entity,port]=value.split(":");return port?{entity,por
 function addConstraint(){
   const type=$("ctype").value,a=$("refa").value,b=$("refb").value;
   if(!a){say("Create an entity first.",true);return;}
-  const refs=[ref(a)];if(!["horizontal","vertical"].includes(type)){if(!b||a===b){say("Select two distinct references.",true);return;}refs.push(ref(b));}
+  const refs=[ref(a)];if(!["horizontal","vertical","radius"].includes(type)){if(!b||a===b){say("Select two distinct references.",true);return;}refs.push(ref(b));}
   const c={id:id("constraint"),type,refs,confidence:1,source:emptySource};
-  if(type==="distance"){const n=$("distance").valueAsNumber;if(!Number.isFinite(n)||n<=0){say("Enter a positive distance.",true);return;}c.value=n;}
+  if(["distance","radius","angle"].includes(type)){const n=$("distance").valueAsNumber;if(!Number.isFinite(n)||n<=0){say("Enter a positive distance.",true);return;}c.value=n;}
   if(type==="tangent")c.mode=$("mode").value;
   draft.constraints.push(c);updateDraft();refreshInspector();draw();
 }

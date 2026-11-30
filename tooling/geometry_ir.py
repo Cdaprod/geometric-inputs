@@ -133,7 +133,7 @@ def parse(raw):
     if issues:
         return None, issues
     for c in data.get("constraints", []) if isinstance(data.get("constraints"), list) else []:
-        if isinstance(c, dict) and c.get("type") == "distance" and not c.get("source"):
+        if isinstance(c, dict) and c.get("type") in ("distance","radius","angle") and not c.get("source"):
             return None, [Issue(Code.UNSOURCED_DIMENSION, "distance requires evidence")]
     error = next(VALIDATOR.iter_errors(data), None)
     if error:
@@ -147,6 +147,8 @@ def _norm(v):
 
 
 def _point(e, port):
+    if e["type"] in exact_curves.TYPES and port in ("start","end"):
+        return np.asarray(exact_curves.evaluate(e,0 if port=="start" else 1),dtype=float)
     return np.asarray(e[port], dtype=float)
 
 
@@ -189,18 +191,23 @@ def _semantics(d):
             continue
         types = [es[r["entity"]]["type"] for r in refs]
         ports = [r.get("port") for r in refs]
-        if any(t in exact_curves.TYPES for t in types):
+        if any(t in exact_curves.TYPES for t in types) and kind not in ("coincident","distance"):
             issues.append(Issue(Code.INVALID_REFERENCE,"direct curves are not constraint operands",c["id"]))
             continue
         valid = True
         if kind in ("coincident", "distance"):
-            valid = all(p in {"line": ("start", "end"), "circle": ("center",), "arc": ("center", "start", "end")}[t] for t,p in zip(types,ports))
+            valid = all(p in {"line": ("start", "end"), "circle": ("center",), "arc": ("center", "start", "end"), "ellipse": ("center","start","end"), "spline": ("start","end")}[t] for t,p in zip(types,ports))
             if kind == "distance" and d["units"] != "mm":
                 issues.append(Issue(Code.UNKNOWN_SCALE, "distance requires mm units", c["id"]))
         else:
             valid = all(p is None for p in ports)
             if kind in ("parallel", "perpendicular", "horizontal", "vertical"):
                 valid = valid and all(t == "line" for t in types)
+            elif kind == "radius":
+                valid = valid and types[0] in ("circle","arc")
+                if d["units"]!="mm":issues.append(Issue(Code.UNKNOWN_SCALE,"radius requires mm units",c["id"]))
+            elif kind == "angle":
+                valid = valid and all(t=="line" for t in types)
             elif kind == "equal":
                 valid = valid and (all(t == "line" for t in types) or all(t != "line" for t in types))
             elif kind == "tangent":
@@ -253,12 +260,18 @@ def canonical_hash(raw):
     return hashlib.sha256(best.encode()).hexdigest()
 
 
-def _pack(entities):
+def _pack(entities,active_direct=()):
     values, layout = [], []
     for e in entities:
         if e["type"] in exact_curves.TYPES:
-            continue
-        fields = ("start","end") if e["type"] == "line" else ("center","radius") if e["type"] == "circle" else ("center","start","end")
+            if e["id"] not in active_direct:continue
+            if e["type"]=="spline":
+                for i,p in enumerate(e["control_points"]):
+                    layout.append((e["id"],("control_points",i),len(values),2));values.extend(p)
+                continue
+            fields=("center","major_axis")
+        else:
+            fields = ("start","end") if e["type"] == "line" else ("center","radius") if e["type"] == "circle" else ("center","start","end")
         for field in fields:
             value = e[field]
             seq = value if isinstance(value,list) else [value]
@@ -270,7 +283,8 @@ def _pack(entities):
 def _unpack(entities, layout, x):
     es = {e["id"]:copy.deepcopy(e) for e in entities}
     for name,field,i,n in layout:
-        es[name][field] = float(x[i]) if n == 1 else x[i:i+n].tolist()
+        if isinstance(field,tuple):es[name][field[0]][field[1]]=x[i:i+n].tolist()
+        else:es[name][field] = float(x[i]) if n == 1 else x[i:i+n].tolist()
     return es
 
 
@@ -301,6 +315,11 @@ def _residuals(es, constraints):
             r = [_cross(u,v) if kind=="parallel" else float(u@v)]
         elif kind in ("horizontal","vertical"):
             r = [float(_unit(_direction(a))[1 if kind=="horizontal" else 0])]
+        elif kind=="radius":
+            r=[_radius(a)-c["value"]]
+        elif kind=="angle":
+            u,v=_unit(_direction(a)),_unit(_direction(b))
+            r=[math.atan2(abs(_cross(u,v)),float(u@v))-math.radians(c["value"])]
         elif kind=="equal":
             r = [_length(a)-_length(b)]
         elif c["mode"]=="support":
@@ -331,9 +350,16 @@ def verify(raw, solved_geometry):
     if set(es)!=set(original) or any(any(e[k]!=original[i][k] for k in ("type","source","confidence")) for i,e in es.items()):
         return [Issue(Code.SCHEMA,"solver changed entity identity or provenance")]
     problems = []
+    active={r["entity"] for c in d["constraints"] for r in c["refs"]}
     for e in es.values():
-        if e["type"] in exact_curves.TYPES and e!=original[e["id"]]:
-            problems.append(Issue(Code.NO_VERIFIED_SOLUTION,"solver changed a direct curve",e["id"]))
+        old=original[e["id"]]
+        if any(e.get(k)!=old.get(k) for k in ("layer","construction")):
+            problems.append(Issue(Code.SCHEMA,"solver changed layer metadata",e["id"]))
+        if e["type"] in exact_curves.TYPES:
+            movable={"center","major_axis"} if e["type"]=="ellipse" else {"control_points"}
+            if e["id"] not in active:movable=set()
+            if any(e.get(k)!=old.get(k) for k in set(e)|set(old) if k not in movable) or (e["type"]=="spline" and len(e["control_points"])!=len(old["control_points"])):
+                problems.append(Issue(Code.NO_VERIFIED_SOLUTION,"solver changed fixed curve parameters",e["id"]))
         if e["type"]=="arc":
             r0,r1 = (_norm(_point(e,p)-_point(e,"center")) for p in ("start","end"))
             if abs(r0-r1)>LINEAR_TOL:
@@ -352,6 +378,12 @@ def verify(raw, solved_geometry):
             dot=float(np.dot(u,v)/(_norm(u)*_norm(v)))
             error=abs(dot) if kind=="perpendicular" else abs(_cross(u,v)/(_norm(u)*_norm(v)))
             tolerance=ANGULAR_TOL
+        elif kind=="radius":
+            error=abs(_radius(a)-c["value"])
+        elif kind=="angle":
+            u,v=_direction(a),_direction(b)
+            angle=math.acos(max(-1.,min(1.,float(np.dot(u,v)/(_norm(u)*_norm(v))))))
+            error=abs(angle-math.radians(c["value"]));tolerance=ANGULAR_TOL
         elif kind=="equal":
             error=abs(_length(a)-_length(b))
         elif c["mode"]=="support":
@@ -402,7 +434,10 @@ def validate(raw):
         return Result("unresolved",None,None,[],[],[Issue(Code.UNKNOWN_SCALE,"unitless concept is not metric CAD")])
     entities=sorted(d["entities"],key=lambda e:_json({k:v for k,v in e.items() if k!="id"}))
     constraints=sorted(d["constraints"],key=lambda c:c["id"])
-    x,layout=_pack(entities)
+    active={r["entity"] for c in constraints for r in c["refs"]}
+    if sum(len(e["control_points"]) for e in entities if e["type"]=="spline" and e["id"] in active)>64:
+        return Result("invalid",None,None,[],[],[Issue(Code.RESOURCE_LIMIT,"active spline pole limit")])
+    x,layout=_pack(entities,active)
     def unpack(y):
         return _unpack(entities,layout,y)
     def fn(y):
@@ -443,7 +478,7 @@ def validate(raw):
         dof=len(x)-rank
         warnings=[]
         if any(e["type"] in exact_curves.TYPES for e in entities):
-            warnings.append(Issue(Code.DIRECT_CURVES,"DOF excludes direct ellipse/spline parameters"))
+            warnings.append(Issue(Code.DIRECT_CURVES,"DOF excludes inactive curves and fixed knot, weight, ratio and interval parameters"))
         if dof:
             warnings.append(Issue(Code.UNDERCONSTRAINED,"local degrees of freedom remain"))
         if redundant:

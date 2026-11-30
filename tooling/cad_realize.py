@@ -163,23 +163,26 @@ def export_geometry(ir, solved, out):
     model=doc.modelspace()
     edges=[]
     for e in solved:
+        layer=e.get("layer","0")
+        if layer not in doc.layers:doc.layers.new(layer)
+        attrs={"layer":layer}
         if e["type"]=="line":
-            model.add_line(e["start"],e["end"])
+            model.add_line(e["start"],e["end"],dxfattribs=attrs)
             edges.append(cq.Edge.makeLine(v(e["start"]),v(e["end"])))
         elif e["type"]=="circle":
-            model.add_circle(e["center"],e["radius"])
+            model.add_circle(e["center"],e["radius"],dxfattribs=attrs)
             edges.append(cq.Edge.makeCircle(e["radius"],v(e["center"])))
         elif e["type"]=="ellipse":
-            model.add_ellipse(e["center"],major_axis=e["major_axis"],ratio=e["ratio"],start_param=e["start_param"],end_param=e["start_param"]+e["sweep"])
+            model.add_ellipse(e["center"],major_axis=e["major_axis"],ratio=e["ratio"],start_param=e["start_param"],end_param=e["start_param"]+e["sweep"],dxfattribs=attrs)
             edges.append(curve_edge(e))
         elif e["type"]=="spline":
-            model.add_rational_spline(e["control_points"],e["weights"],degree=e["degree"],knots=e["knots"])
+            model.add_rational_spline(e["control_points"],e["weights"],degree=e["degree"],knots=e["knots"],dxfattribs=attrs)
             edges.append(curve_edge(e))
         else:
             a,sweep=angles(e)
             r=radius(e)
             mid=signature(e)[5]
-            model.add_arc(e["center"],r,math.degrees(a)%360,math.degrees(a+sweep)%360)
+            model.add_arc(e["center"],r,math.degrees(a)%360,math.degrees(a+sweep)%360,dxfattribs=attrs)
             edges.append(cq.Edge.makeThreePointArc(v(e["start"]),v(mid),v(e["end"])))
     shape=cq.Compound.makeCompound(edges)
     if not shape.isValid():
@@ -191,6 +194,7 @@ def export_geometry(ir, solved, out):
     imported=ezdxf.readfile(dxf)
     if imported.units!=4 or imported.audit().errors:
         raise ValueError("invalid DXF or missing mm units")
+    if [e.dxf.layer for e in imported.modelspace()]!=[e.get("layer","0") for e in solved]:raise ValueError("DXF layer roundtrip mismatch")
     expected=[signature(e) for e in solved]
     verify_signatures(expected,[dxf_signature(e) for e in imported.modelspace()])
     actual=cq.importers.importStep(str(step)).vals()

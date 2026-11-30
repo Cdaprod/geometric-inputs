@@ -60,6 +60,16 @@ def baseline(folder, allowed):
         raise ValueError("accepted revision identity is invalid")
     if manifest.get("blocked") or not manifest.get("controls") or not all(g["pass"] for g in manifest.get("gates", [])):
         raise ValueError("accepted revision is incomplete or failed a gate")
+    if "geometry" in manifest:
+        geometry = manifest["geometry"]
+        if geometry.get("status") != "verified":
+            raise ValueError("accepted revision has no verified geometry candidate")
+        for name, sha in geometry.get("files", {}).items():
+            p = f"output/revisions/{key}/{name}"
+            if name not in ("geometry.ir.json", "geometry.validation.json") or p not in allowed or file_hash(folder / p) != sha:
+                raise ValueError("accepted geometry artifact missing or corrupt")
+        if set(geometry.get("files", {})) != {"geometry.ir.json", "geometry.validation.json"}:
+            raise ValueError("accepted geometry record incomplete")
     for control in manifest["controls"]:
         rel = control["manifest"]
         if rel not in allowed or file_hash(folder / rel) != control["sha256"]:
@@ -114,6 +124,29 @@ def reconcile(root, size=1024):
                 gates.append({"reference": ref, "generated": gen,
                               "reference_sha256": file_hash(folder / ref),
                               "generated_sha256": file_hash(folder / gen), **result})
+        proposal = next((s for s in item["inputs"] if s["path"] == "geometry.ir.json"), None)
+        geometry = None
+        geometry_ir = None
+        if proposal:
+            from tooling import geometry_ir as gir
+            raw = (folder / proposal["path"]).read_bytes()
+            if file_hash(folder / proposal["path"]) != proposal["sha256"]:
+                raise ValueError("geometry proposal changed during reconciliation")
+            geometry_ir, errors = gir.parse(raw)
+            if not errors:
+                errors = gir.evidence_errors(geometry_ir, item["inputs"])
+            result = gir.Result("invalid", None, None, [], [], errors) if errors else gir.validate(geometry_ir)
+            geometry = result.to_dict()
+            try:
+                geometry["canonical_hash"] = gir.canonical_hash(geometry_ir) if geometry_ir is not None else None
+            except ValueError:
+                geometry["canonical_hash"] = None
+            state["geometry_pipeline"] = {"implementation": file_hash(Path(gir.__file__)),
+                                          "schema": file_hash(Path(gir.__file__).with_name("geometry_ir.schema.json")),
+                                          "backend": result.backend, "backend_version": result.backend_version}
+            if result.status != "verified":
+                blocked.append({"source": proposal["path"], "reason": "geometry proposal " + result.status})
+            key = digest(state)
         if gates:
             state["gate_inputs"] = [{k: g[k] for k in ("reference", "generated", "reference_sha256", "generated_sha256")} for g in gates]
             key = digest(state)
@@ -123,15 +156,24 @@ def reconcile(root, size=1024):
             raise ValueError("workspace changed during reconciliation")
         record = {"revision": key, "snapshot": state, "controls": controls, "blocked": blocked, "gates": gates}
         manifest = folder / "output" / "revisions" / key / "manifest.json"
-        if controls or blocked or gates:
+        if geometry is not None:
+            revision_dir = manifest.parent
+            write_once(revision_dir / "geometry.validation.json", geometry)
+            files = {"geometry.validation.json": file_hash(revision_dir / "geometry.validation.json")}
+            if geometry_ir is not None:
+                write_once(revision_dir / "geometry.ir.json", geometry_ir)
+                files["geometry.ir.json"] = file_hash(revision_dir / "geometry.ir.json")
+            record["geometry"] = {"status": geometry["status"], "canonical_hash": geometry["canonical_hash"], "files": files}
+        if controls or blocked or gates or geometry is not None:
             write_once(manifest, record)
         status = ("blocked" if blocked or any(not g["pass"] for g in gates) else
-                  "awaiting_reference" if not controls else
+                  "awaiting_reference" if not controls and geometry is None else
                   "accepted" if prior and prior["revision"] == key else "candidate")
         report.append({"workspace": folder.name, "revision": key, "status": status,
                        "accepted_revision": prior["revision"] if prior else None,
                        "changes_from_accepted": changes(prior["snapshot"]["sources"] if prior else [], item["inputs"]),
                        "controls": controls, "blocked": blocked, "gates": gates,
+                       **({"geometry": record["geometry"]} if geometry is not None else {}),
                        "manifest": manifest.relative_to(folder).as_posix() if manifest.exists() else None})
     return {"schema_version": 1, "workspaces": report}
 

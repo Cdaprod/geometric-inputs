@@ -82,6 +82,28 @@ class ReconciliationTests(unittest.TestCase):
         (self.folder / "camera.heic").write_bytes(b"fixture")
         self.assertEqual(self.run_once()["status"], "blocked")
 
+    def test_geometry_proposal_lifecycle(self):
+        from tooling.geometry_ir import context_hash
+        from tooling.inputs import discover
+        sources = discover(self.root)[0]["inputs"]
+        sha = next(s["sha256"] for s in sources if s["path"] == "input.md")
+        proposal = {"schema_version": 1, "units": "mm", "context_sha256": context_hash(sources),
+                    "entities": [{"id":"l", "type":"line", "start":[0,0], "end":[3,0],
+                                  "confidence":1,"source":sha}], "constraints":[], "unresolved":[]}
+        (self.folder / "geometry.ir.json").write_text(json.dumps(proposal))
+        a = self.run_once()
+        self.assertEqual(a["geometry"]["status"], "verified")
+        self.assertEqual(a, self.run_once())
+        self.assertTrue((self.folder / a["manifest"]).with_name("geometry.ir.json").exists())
+        self.assertIsNotNone(a["geometry"]["canonical_hash"])
+        self.assertFalse((self.folder / "output" / "accepted.json").exists())
+        self.image("other.png", 10)
+        b = self.run_once()
+        self.assertEqual(b["status"], "blocked")
+        self.assertEqual(b["geometry"]["status"], "invalid")
+        self.assertNotEqual(a["revision"], b["revision"])
+        self.assertTrue((self.folder / a["manifest"]).exists())
+
     def test_gate_is_explicit(self):
         self.image("shift.png", 30)
         self.assertTrue(gate(self.folder / "ref.png", self.folder / "ref.png", .01, 128)["pass"])

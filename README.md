@@ -42,3 +42,7 @@ Neptune Observatory is a downstream fabrication destination, not the creative or
 ## Continuous reference reconciliation
 
 Append requests or corrections to `input.md` and add images directly to `inputs/NAME/`. A changed source snapshot creates a new candidate; unchanged control maps can be reused. The previous accepted reference baseline is never replaced automatically. See [reference operation](templates/operations/reference-constraints/README.md) and [pipeline design](templates/operations/reference-constraints/PIPELINE.md). CI publishes candidate files for review, not automatic repository commits. Image interpretation and CAD remain separate future operations.
+
+## Geometry IR
+
+The optional [Geometry IR v1](docs/design/geometry-ir.md) is a typed planar proposal and verification contract. See [operation instructions](templates/operations/geometry-ir/README.md). Input images and notes do not require an IR; no model inference or CAD export runs automatically. Stale and unresolved geometry proposals block the candidate without overwriting earlier output.

@@ -23,6 +23,7 @@ function buttons() {
   const enabled=!!draft&&!busy;
   for(const k of ["line","circle","arc","fit","download","apply","addconstraint","units","entity"])$(k).disabled=!enabled;
   $("remove").disabled=!enabled||!selected;
+  $("use-solved").disabled=!enabled||!solved;
   $("check").disabled=!enabled||!loaded||loaded.stale||!dirty;
   $("save").disabled=$("check").disabled;
   for(const k of ["workspace","revision","open","new"])$(k).disabled=busy||!catalog.length;
@@ -34,7 +35,7 @@ function updateDraft(message="Draft changed. Verify before saving.") {
   say(message); buttons();
 }
 function setDraft(ir,origin) {
-  draft=clone(ir); loaded=origin; selected=draft.entities[0]?.id||null; solved=null; dirty=false;
+  draft=clone(ir); loaded=origin; selected=draft.entities[0]?.id||null; solved=origin?.solved_geometry||null; dirty=false;
   $("title").textContent=origin?origin.workspace:"Offline draft";
   $("dirty").textContent=origin?.stale?"Historical / stale":"Draft loaded";
   $("note").value=""; $("validation").textContent="Not checked.";
@@ -60,7 +61,7 @@ async function showWorkspace() {
   }
   if(!w.images.length)$("references").textContent="No supported image references.";
   for(const p of (w.outputs||[])) {
-    const a=document.createElement("a"); a.href=query("/api/artifact",{workspace:w.name,path:p}); a.textContent=p; a.download=""; $("outputs").append(a);
+    const a=document.createElement("a"); a.href=query("/api/artifact",{workspace:w.name,path:p}); a.textContent=p; a.download=p.split("/").pop(); $("outputs").append(a);
   }
   if(!w.outputs?.length)$("outputs").textContent="No generated outputs.";
   if(w.has_notes)$("notes").textContent=(await api(query("/api/notes",{workspace:w.name}))).text;
@@ -192,12 +193,13 @@ function plausible(ir){
   return ir;
 }
 function request(){return {...loaded,ir:draft,note:$("note").value};}
-function showResult(r){solved=r.solved_geometry||null;$("validation").textContent=JSON.stringify({status:r.status,dof:r.dof,errors:r.errors,conflicts:r.conflicts,redundant_constraints:r.redundant_constraints,backend:r.backend},null,2);draw();}
+function showResult(r){solved=r.solved_geometry||null;$("validation").textContent=JSON.stringify({status:r.status,dof:r.dof,errors:r.errors,conflicts:r.conflicts,redundant_constraints:r.redundant_constraints,backend:r.backend},null,2);draw();buttons();}
 $("workspace").addEventListener("change",()=>task(showWorkspace));
 $("open").addEventListener("click",()=>task(()=>openCurrent(false)));
 $("new").addEventListener("click",()=>task(()=>openCurrent(true)));
 for(const type of ["line","circle","arc"])$(type).addEventListener("click",()=>addEntity(type));
 $("fit").addEventListener("click",fit);
+$("use-solved").addEventListener("click",()=>{if(!solved)return;draft.entities=clone(solved);selected=draft.entities[0]?.id||null;updateDraft("Solver coordinates copied into the editable proposal. Review before saving.");refreshInspector();fit();});
 $("entity").addEventListener("change",()=>{selected=$("entity").value;refreshFields();draw();});
 $("units").addEventListener("change",()=>{draft.units=$("units").value;updateDraft("Units changed. Supply actual dimensional evidence before metric use.");});
 $("remove").addEventListener("click",()=>{if(!active())return;draft.entities=draft.entities.filter(e=>e.id!==selected);draft.constraints=draft.constraints.filter(c=>!c.refs.some(r=>r.entity===selected));selected=draft.entities[0]?.id||null;updateDraft();refreshInspector();draw();});

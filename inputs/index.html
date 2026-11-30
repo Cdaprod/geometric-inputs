@@ -21,7 +21,7 @@
 </aside>
 <section class="stage panel">
 <div class="stage-head"><div><span class="eyebrow">PLANAR GEOMETRY</span><h2 id="title">No sketch loaded</h2></div><span id="dirty" class="pill">No draft</span></div>
-<div class="toolbar"><button id="line">+ Line</button><button id="circle">+ Circle</button><button id="arc">+ Arc</button><button id="fit">Fit view</button><label>Units <select id="units"><option value="unitless">Unknown / unitless</option><option value="mm">Millimeters</option></select></label></div>
+<div class="toolbar"><button id="line">+ Line</button><button id="circle">+ Circle</button><button id="arc">+ Arc</button><button id="fit">Fit view</button><button id="use-solved">Use solved geometry</button><label>Units <select id="units"><option value="unitless">Unknown / unitless</option><option value="mm">Millimeters</option></select></label></div>
 <div class="canvas-wrap"><svg id="canvas" xmlns="http://www.w3.org/2000/svg" viewBox="-20 -20 40 40" aria-label="Editable planar sketch"></svg><div class="canvas-hint">Select a curve or drag a control point · Y up · dashed teal = solver candidate</div></div>
 <div class="status" id="status" role="status" aria-live="polite">Choose a workspace.</div>
 <div class="submission"><label for="note">Correction / design rationale</label><textarea id="note" rows="3" maxlength="4000" placeholder="Describe the edit and why it is intentional."></textarea><div class="row"><button id="check">Verify candidate</button><button id="save" class="primary">Save proposal</button></div><p class="muted">Save writes evidence and a source proposal. It does not commit, accept or manufacture.</p></div>

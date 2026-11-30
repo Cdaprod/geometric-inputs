@@ -64,4 +64,4 @@ Append requests or corrections to `input.md` and add images directly to `inputs/
 
 ## Geometry IR
 
-The optional [Geometry IR v1](docs/design/geometry-ir.md) is a typed planar proposal and verification contract. See [operation instructions](templates/operations/geometry-ir/README.md). Input images and notes do not require an IR; no model inference or CAD export runs automatically. Stale and unresolved geometry proposals block the candidate without overwriting earlier output.
+The optional [Geometry IR v1](docs/design/geometry-ir.md) is a typed planar proposal and verification contract. See [operation instructions](templates/operations/geometry-ir/README.md). Input images and notes do not require an IR; no model inference or CAD export runs automatically. Stale and unresolved geometry proposals block the candidate without overwriting earlier output. Verified geometry revisions include a fitted `geometry.preview.svg` alongside the IR and validation record.

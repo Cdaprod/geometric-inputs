@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from tooling.inputs import ROOT, discover, file_hash
 from tooling.geometry_ir import (context_hash, evidence_errors, parse, validate,
-                                 canonical_hash, MAX_BYTES)
+                                 canonical_hash, verify, MAX_BYTES)
 
 REVISION = re.compile(r"output/revisions/[0-9a-f]{64}/geometry\.ir\.json\Z")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -121,7 +121,7 @@ class Workbench:
             if sha(raw) != known[path]["sha256"]:
                 raise Conflict("IR changed; reload")
             if REVISION.fullmatch(path):
-                manifest_path = str(Path(path).with_name("manifest.json"))
+                manifest_path = Path(path).with_name("manifest.json").as_posix()
                 if manifest_path not in known:
                     raise ValueError("revision manifest missing")
                 manifest = json.loads(read_small(folder / manifest_path))
@@ -130,9 +130,25 @@ class Workbench:
             ir, issues = parse(raw)
             if issues:
                 raise ValueError("IR cannot be opened: " + issues[0].code.value)
+            solved = None
+            if REVISION.fullmatch(path):
+                validation_path = Path(path).with_name("geometry.validation.json").as_posix()
+                expected = manifest.get("geometry", {}).get("files", {}).get("geometry.validation.json")
+                if expected is not None:
+                    if validation_path not in known:
+                        raise ValueError("revision validation missing")
+                    validation_raw = read_small(folder / validation_path, MAX_BODY)
+                    if sha(validation_raw) != expected:
+                        raise ValueError("revision validation hash mismatch")
+                    validation = json.loads(validation_raw)
+                    if validation.get("status") == "verified":
+                        solved = validation.get("solved_geometry")
+                        if verify(ir, solved):
+                            raise ValueError("revision solved geometry failed independent verification")
             stale = bool(evidence_errors(ir, sources))
             return {"workspace": name, "path": path, "sha256": sha(raw),
-                    "proposal_sha256": current, "context_sha256": context, "stale": stale, "ir": ir}
+                    "proposal_sha256": current, "context_sha256": context, "stale": stale, "ir": ir,
+                    "solved_geometry": solved}
 
     def notes(self, name):
         with self.lock:

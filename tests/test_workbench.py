@@ -98,7 +98,14 @@ class WorkbenchTests(unittest.TestCase):
             self.w.load("CLIP", rel)
         (directory / "manifest.json").write_bytes(payload({"revision":key,
             "geometry":{"files":{"geometry.ir.json":sha(ir.read_bytes())}}}))
+        from tooling.geometry_ir import validate
+        result = payload(validate(self.ir).to_dict())
+        (directory / "geometry.validation.json").write_bytes(result)
+        (directory / "manifest.json").write_bytes(payload({"revision":key,
+            "geometry":{"files":{"geometry.ir.json":sha(ir.read_bytes()),
+                                 "geometry.validation.json":sha(result)}}}))
         r = self.w.load("CLIP",rel)
+        self.assertEqual(r["solved_geometry"],self.ir["entities"])
         self.assertFalse(r["stale"])
         r["ir"]["entities"][0]["end"] = [9,0]
         r["note"] = "Branch from historical geometry"

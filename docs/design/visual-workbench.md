@@ -28,3 +28,5 @@ The loopback HTTP interface checks Host and Origin, requires a JSON write reques
 ## Documentation previews
 
 Run python -m tooling.render_docs to regenerate the two committed SVGs. CI checks byte equality and validates the synthetic IR fixture. The fixture is illustrative and is not one of the five user projects.
+
+Verified reconciliation revisions also contain `geometry.preview.svg` with a fitted viewBox. The revision's manifest hashes it. The workbench shows independently checked saved solver geometry as a dashed overlay and can copy solver coordinates into the editable draft; this is a new proposal, not acceptance. Preview bytes are deterministic for identical solved coordinates, not promised across numerical backend versions.

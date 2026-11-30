@@ -2,6 +2,25 @@
 
 A filesystem-first workspace for evolving creative geometric ideas. No CAD application, manifest, CLI, or project template is needed to begin.
 
+## Visual geometry workbench
+
+Open [inputs/index.html](inputs/index.html) for the shared workbench. For discovery and repository-bound editing, start the local service from the repository root:
+
+```sh
+python -m pip install -r templates/operations/geometry-ir/requirements.txt
+python -m tooling.workbench
+```
+
+Visit http://127.0.0.1:8765/inputs/index.html. Direct file mode supports importing and exporting draft JSON. See [the workbench contract](docs/design/visual-workbench.md) for evidence, save semantics and limitations.
+
+![Generated reference diagram of supported geometry entities and constraints](docs/assets/geometry-vocabulary.svg)
+
+### Verified geometry preview
+
+![Synthetic rectangular plate with two equal-radius holes generated from a verified Geometry IR fixture](docs/assets/geometry-example.svg)
+
+This preview is generated from the [synthetic IR fixture](tests/fixtures/workbench-profile.json), not from a user reference. The diagrams are regenerated with `python -m tooling.render_docs` and checked in CI.
+
 ## Start an input workspace
 
 Create `inputs/ANYUPPERCASENAME/` and place your reference photographs, drawings, measurements, notes or existing CAD files directly in it. Commit them normally. Names match `^[A-Z]+$` (ASCII letters only, any nonzero length). A single image is enough. Git does not track empty folders, so add at least one file to publish a new input workspace.

@@ -11,3 +11,11 @@
 - [ ] Implement interchangeable multimodal provider adapter with structured output and budget controls.
 - [ ] Define geometry acceptance separate from reference acceptance and geometry export eligibility.
 - [ ] Add mutation testing in a bounded evaluation workflow.
+
+## Visual workbench
+
+- [x] Shared local editor, source proposal and human edit evidence boundary.
+- [x] Generated SVG documentation and browser workflow tests.
+- [ ] Explicit historical proposal rebase and independent geometry acceptance.
+- [ ] Add verified output preview and CAD realization exporters beyond planar IR.
+- [ ] Evaluate authenticated remote editor separately from loopback service.

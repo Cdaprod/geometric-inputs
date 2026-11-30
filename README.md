@@ -4,6 +4,10 @@ A filesystem-first workspace for evolving creative geometric ideas. No CAD appli
 
 ## Visual geometry workbench
 
+![Actual Chromium screenshot of the geometry workbench with a synthetic sketch](docs/assets/workbench-preview.jpg)
+
+*Captured from the running index page using a synthetic demonstration workspace; no user input was modified.*
+
 The shared [inputs/index.html](inputs/index.html) is an optional local sketch editor. **Images are not required.** For discovery, creating workspaces, editing and saving, start the local service from the repository root:
 
 ```sh

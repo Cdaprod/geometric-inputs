@@ -70,7 +70,7 @@ jobs:
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python -m unittest discover -s tests -p test_workbench_browser.py -v
-      - run: python -m tooling.capture_workbench --out "$RUNNER_TEMP/workbench-preview.jpg" --emit-base64
+      - run: python -m tooling.capture_workbench --out "$RUNNER_TEMP/workbench-preview.jpg"
       - uses: actions/upload-artifact@v4
         with:
           name: workbench-preview

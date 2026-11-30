@@ -1,6 +1,5 @@
 """Capture an actual Chromium preview of the workbench with synthetic geometry."""
 import argparse
-import base64
 import json
 from pathlib import Path
 import shutil
@@ -59,14 +58,8 @@ def capture(out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",type=Path,default=ROOT/"docs/assets/workbench-preview.jpg")
-    parser.add_argument("--emit-base64",action="store_true")
     args = parser.parse_args()
     capture(args.out)
-    if args.emit_base64:
-        data=base64.b64encode(args.out.read_bytes()).decode("ascii")
-        for i in range(0,len(data),3000):
-            print(f"PREVIEW_CHUNK {i//3000:04d} {data[i:i+3000]}")
-        print(f"PREVIEW_END {len(data)}")
 
 
 if __name__=="__main__":

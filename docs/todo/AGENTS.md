@@ -19,3 +19,12 @@
 - [ ] Explicit historical proposal rebase and independent geometry acceptance.
 - [ ] Add verified output preview and CAD realization exporters beyond planar IR.
 - [ ] Evaluate authenticated remote editor separately from loopback service.
+
+## Source drawing and realization
+
+- [x] Preserve freehand strokes and SVG inputs; static ZIP export and local save.
+- [x] Generate unitless interpretation candidates, editable IR where representable, and publish generated outputs.
+- [x] Generate provider-neutral context pack and analytic metric DXF/STEP with roundtrip tests.
+- [ ] Configure and evaluate a real multimodal provider on camera and Freeform references; require explicit inference budgets and credentials.
+- [ ] Add explicit feature/solid modeling operations; no automatic extrusion or slicing of open planar profiles.
+- [ ] Authenticated remote write-back and conflict-safe browser Git integration.

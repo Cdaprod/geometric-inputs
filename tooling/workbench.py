@@ -265,7 +265,7 @@ class Workbench:
             if not any(s["path"] == path for s in records):
                 raise ValueError("unknown STEP asset")
             if preview:
-                if not re.fullmatch(r"output/(?:step/[0-9a-f]{64}/step|dxf/[0-9a-f]{64}/dxf)\.preview\.svg",path):
+                if not re.fullmatch(r"output/(?:step/[0-9a-f]{64}/step\.preview|dxf/[0-9a-f]{64}/(?:dxf\.preview|dimensioned))\.svg",path):
                     raise ValueError("not a STEP preview")
             elif Path(path).suffix.lower() not in (".step",".stp",".dxf"):
                 raise ValueError("not a STEP source")

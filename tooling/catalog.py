@@ -74,12 +74,12 @@ def dxf_inspections(folder,sources,outputs):
         if ident.get("source_sha256") not in active or ident.get("context_sha256")!=context:continue
         prefix=path.rsplit("/",1)[0]
         files=m.get("files",{})
-        if set(files) not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"}):continue
+        if set(files) not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"}):continue
         if any(outputs.get(prefix+"/"+n,{}).get("sha256")!=h for n,h in files.items()):continue
         metadata=inline(folder,outputs[prefix+"/metadata.json"],True)
         if metadata and metadata.get("status")=="imported":
             result.append({"source_sha256":ident["source_sha256"],"manifest":path,"preview":prefix+"/dxf.preview.svg",
-                           "metadata":metadata,"draft":prefix+"/geometry.draft.json" if "geometry.draft.json" in files else None})
+                           "metadata":metadata,"dimensioned":prefix+"/dimensioned.svg" if "dimensioned.svg" in files else None,"draft":prefix+"/geometry.draft.json" if "geometry.draft.json" in files else None})
     return result
 
 

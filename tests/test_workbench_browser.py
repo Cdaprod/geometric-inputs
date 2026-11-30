@@ -98,6 +98,24 @@ class BrowserTests(unittest.TestCase):
             self.assertFalse((folder/"output").exists())
             browser.close()
 
+    def test_static_catalog_without_service(self):
+        from tooling.catalog import files
+        for name, content in files(self.root).items():
+            (self.root/"inputs"/name).write_text(content, encoding="utf-8")
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            page=browser.new_page(viewport={"width":390,"height":844})
+            page.goto((self.root/"inputs/index.html").as_uri())
+            expect(page.locator("#connection")).to_have_text("Offline / file")
+            expect(page.locator("#workspace")).to_have_value("CLIP")
+            expect(page.locator("#line")).to_be_enabled()
+            expect(page.locator("#notes")).to_contain_text("Reference journal")
+            page.locator("#open").click()
+            expect(page.locator("#title")).to_have_text("CLIP · offline draft")
+            expect(page.locator("#canvas .entity-shape")).to_have_count(1)
+            expect(page.locator("#save")).to_be_disabled()
+            browser.close()
+
     def test_drag_and_offline_download(self):
         with sync_playwright() as p:
             browser=p.chromium.launch()

@@ -331,6 +331,7 @@ def handler_for(workbench, host, port):
     assets = {"": ("index.html", "text/html; charset=utf-8"),
               "index.html": ("index.html", "text/html; charset=utf-8"),
               "workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+              "catalog.js": ("catalog.js", "text/javascript; charset=utf-8"),
               "workbench.css": ("workbench.css", "text/css; charset=utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
@@ -364,7 +365,7 @@ def handler_for(workbench, host, port):
                 path = url.path.removeprefix("/").removeprefix("inputs/")
                 if path in assets:
                     name, media = assets[path]
-                    self.send(200, read_small(workbench.root / "inputs" / name, MAX_BODY), media)
+                    self.send(200, read_small(workbench.root / "inputs" / name, 32_000_000 if name == "catalog.js" else MAX_BODY), media)
                 elif url.path == "/api/catalog":
                     self.send(200, payload(workbench.catalog()))
                 elif url.path == "/api/load":

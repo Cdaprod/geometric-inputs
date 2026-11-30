@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+from tooling import exact_curves
 from jsonschema import Draft202012Validator
 
 SCHEMA = json.loads(Path(__file__).with_name("geometry_ir.schema.json").read_text())
@@ -38,6 +39,7 @@ class Code(str, Enum):
     NO_VERIFIED_SOLUTION = "no_verified_solution"
     UNDERCONSTRAINED = "underconstrained"
     REDUNDANT = "redundant"
+    DIRECT_CURVES = "direct_curves_not_constraint_solved"
     STALE_CONTEXT = "stale_context"
     UNKNOWN_SOURCE = "unknown_source"
 
@@ -160,6 +162,8 @@ def _length(e):
 
 
 def _nondegenerate(e):
+    if e["type"] in exact_curves.TYPES:
+        return exact_curves.valid(e)
     if e["type"] == "line":
         return _length(e) >= MIN_FEATURE
     if e["type"] == "circle":
@@ -184,6 +188,9 @@ def _semantics(d):
             continue
         types = [es[r["entity"]]["type"] for r in refs]
         ports = [r.get("port") for r in refs]
+        if any(t in exact_curves.TYPES for t in types):
+            issues.append(Issue(Code.INVALID_REFERENCE,"direct curves are not constraint operands",c["id"]))
+            continue
         valid = True
         if kind in ("coincident", "distance"):
             valid = all(p in {"line": ("start", "end"), "circle": ("center",), "arc": ("center", "start", "end")}[t] for t,p in zip(types,ports))
@@ -248,6 +255,8 @@ def canonical_hash(raw):
 def _pack(entities):
     values, layout = [], []
     for e in entities:
+        if e["type"] in exact_curves.TYPES:
+            continue
         fields = ("start","end") if e["type"] == "line" else ("center","radius") if e["type"] == "circle" else ("center","start","end")
         for field in fields:
             value = e[field]
@@ -322,6 +331,8 @@ def verify(raw, solved_geometry):
         return [Issue(Code.SCHEMA,"solver changed entity identity or provenance")]
     problems = []
     for e in es.values():
+        if e["type"] in exact_curves.TYPES and e!=original[e["id"]]:
+            problems.append(Issue(Code.NO_VERIFIED_SOLUTION,"solver changed a direct curve",e["id"]))
         if e["type"]=="arc":
             r0,r1 = (_norm(_point(e,p)-_point(e,"center")) for p in ("start","end"))
             if abs(r0-r1)>LINEAR_TOL:
@@ -430,6 +441,8 @@ def validate(raw):
             selected=new
         dof=len(x)-rank
         warnings=[]
+        if any(e["type"] in exact_curves.TYPES for e in entities):
+            warnings.append(Issue(Code.DIRECT_CURVES,"DOF excludes direct ellipse/spline parameters"))
         if dof:
             warnings.append(Issue(Code.UNDERCONSTRAINED,"local degrees of freedom remain"))
         if redundant:
@@ -454,6 +467,9 @@ def render_svg(raw):
         elif e["type"]=="circle":
             x,y=e["center"]
             shapes.append(f'<circle cx="{fmt(x)}" cy="{fmt(-y)}" r="{fmt(e["radius"])}"/>')
+        elif e["type"] in exact_curves.TYPES:
+            points=" ".join(f"{fmt(x)},{fmt(-y)}" for x,y in exact_curves.samples(e))
+            shapes.append(f'<polyline points="{points}"/>')
         else:
             x,y=e["start"]; u,v=e["end"]; cx,cy=e["center"]
             r=math.hypot(x-cx,y-cy)
@@ -477,6 +493,8 @@ def render_preview_svg(raw, solved_geometry):
     for e in solved_geometry:
         if e["type"] == "line":
             points.extend((e["start"], e["end"]))
+        elif e["type"] in exact_curves.TYPES:
+            points.extend(exact_curves.enclosure(e))
         else:
             cx, cy = e["center"]
             radius = _radius(e)

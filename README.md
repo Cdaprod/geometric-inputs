@@ -136,3 +136,5 @@ Commit a .dxf directly under inputs/NAME/. The DXF importer uses ezdxf and write
 Local: install the existing planar-profile and geometry-ir operation requirements, then run python -m tooling.dxf_ingest and python -m tooling.catalog. CI runs ingestion and the main publisher commits generated artifacts. Static mode can open and export draft JSON, not write source proposals. No automatic inference of dimensions or design acceptance.
 
 DXF inspection also expands bounded uniform planar block references, records layer-to-IR mappings and native curve parameters, checks analytic profile connectivity/intersections, and generates a measured-extents SVG for complete supported drafts. These diagnostics are not manufacturing approval.
+
+Exact ellipse and open clamped rational spline definitions can now be directly edited in IR (advanced JSON for spline parameters), visualized with sampled curves and exported as native DXF/STEP. The constraint solver does not move these direct curves; its DOF excludes them. Unsupported spline variants remain native sources. See the DXF reference contract for scope.

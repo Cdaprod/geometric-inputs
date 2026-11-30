@@ -12,9 +12,9 @@ import tempfile
 import cadquery as cq
 import ezdxf
 from OCP.BRepAdaptor import BRepAdaptor_Curve
-from OCP.GeomAbs import GeomAbs_Line, GeomAbs_Circle
+from OCP.GeomAbs import GeomAbs_Line, GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_BSplineCurve
 
-from tooling import geometry_ir as gir
+from tooling import geometry_ir as gir, exact_curves
 from tooling.inputs import ROOT, discover, file_hash
 from tooling.constraints import digest
 
@@ -37,6 +37,7 @@ def radius(e):
 
 
 def signature(e):
+    if e["type"] in exact_curves.TYPES:return (e["type"],exact_curves.samples(e,64))
     if e["type"]=="line":
         return ("line",e["start"],e["end"])
     r=radius(e)
@@ -53,6 +54,8 @@ def same(a,b):
         return False
     near=lambda p,q:math.dist(p,q)<=TOL
     ends=lambda p,q,u,w:(near(p,u) and near(q,w)) or (near(p,w) and near(q,u))
+    if a[0] in exact_curves.TYPES:
+        return len(a[1])==len(b[1]) and (all(near(p,q) for p,q in zip(a[1],b[1])) or all(near(p,q) for p,q in zip(a[1],reversed(b[1]))))
     if a[0]=="line":
         return ends(a[1],a[2],b[1],b[2])
     if not near(a[1],b[1]) or abs(a[2]-b[2])>TOL:
@@ -82,6 +85,8 @@ def step_signature(edge):
     a,b=c.FirstParameter(),c.LastParameter()
     if c.GetType()==GeomAbs_Line:
         return ("line",check_xy(c.Value(a)),check_xy(c.Value(b)))
+    if c.GetType() in (GeomAbs_Ellipse,GeomAbs_BSplineCurve):
+        return ("ellipse" if c.GetType()==GeomAbs_Ellipse else "spline",[check_xy(c.Value(a+(b-a)*i/64)) for i in range(65)])
     if c.GetType()!=GeomAbs_Circle:
         raise ValueError("unexpected STEP curve type")
     circle=c.Circle()
@@ -103,6 +108,9 @@ def dxf_signature(e):
     t=e.dxftype()
     if t=="LINE":
         return ("line",xy(e.dxf.start),xy(e.dxf.end))
+    if t in ("ELLIPSE","SPLINE"):
+        def point(p,scale):return xy(p)
+        return signature(exact_curves.from_dxf(e,1.,point))
     if t not in ("CIRCLE","ARC"):
         raise ValueError("unexpected DXF entity")
     if tuple(e.dxf.extrusion)!=(0.,0.,1.):
@@ -116,6 +124,31 @@ def dxf_signature(e):
     def point(t):
         return [center[0]+r*math.cos(t),center[1]+r*math.sin(t)]
     return ("arc",center,r,point(a),point(a+sweep),point(a+sweep/2))
+
+
+def curve_edge(e):
+    from OCP.gp import gp_Ax2,gp_Pnt,gp_Dir,gp_Elips
+    from OCP.Geom import Geom_Ellipse,Geom_BSplineCurve
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.TColgp import TColgp_Array1OfPnt
+    from OCP.TColStd import TColStd_Array1OfReal,TColStd_Array1OfInteger
+    from itertools import groupby
+    if e["type"]=="ellipse":
+        x,y=e["center"];a,b=e["major_axis"];r=math.hypot(a,b)
+        axis=gp_Ax2(gp_Pnt(x,y,0),gp_Dir(0,0,1),gp_Dir(a,b,0))
+        curve=Geom_Ellipse(gp_Elips(axis,r,r*e["ratio"]))
+        maker=BRepBuilderAPI_MakeEdge(curve,e["start_param"],e["start_param"]+e["sweep"])
+    else:
+        pts=e["control_points"];poles=TColgp_Array1OfPnt(1,len(pts));weights=TColStd_Array1OfReal(1,len(pts))
+        for i,((x,y),w) in enumerate(zip(pts,e["weights"]),1):
+            poles.SetValue(i,gp_Pnt(x,y,0));weights.SetValue(i,w)
+        groups=[(k,len(list(g))) for k,g in groupby(e["knots"])]
+        knots=TColStd_Array1OfReal(1,len(groups));mult=TColStd_Array1OfInteger(1,len(groups))
+        for i,(k,m) in enumerate(groups,1):knots.SetValue(i,k);mult.SetValue(i,m)
+        curve=Geom_BSplineCurve(poles,weights,knots,mult,e["degree"],False)
+        maker=BRepBuilderAPI_MakeEdge(curve)
+    if not maker.IsDone():raise ValueError("native curve edge construction failed")
+    return cq.Edge(maker.Edge())
 
 
 def export_geometry(ir, solved, out):
@@ -136,6 +169,12 @@ def export_geometry(ir, solved, out):
         elif e["type"]=="circle":
             model.add_circle(e["center"],e["radius"])
             edges.append(cq.Edge.makeCircle(e["radius"],v(e["center"])))
+        elif e["type"]=="ellipse":
+            model.add_ellipse(e["center"],major_axis=e["major_axis"],ratio=e["ratio"],start_param=e["start_param"],end_param=e["start_param"]+e["sweep"])
+            edges.append(curve_edge(e))
+        elif e["type"]=="spline":
+            model.add_rational_spline(e["control_points"],e["weights"],degree=e["degree"],knots=e["knots"])
+            edges.append(curve_edge(e))
         else:
             a,sweep=angles(e)
             r=radius(e)
@@ -192,7 +231,7 @@ def realize(root,report):
         if ir["units"]!="mm" or ir["unresolved"] or gir.verify(ir,solved):
             raise ValueError("geometry failed independent verification")
         identity={"schema_version":1,"revision":rev,"validation_sha256":g["files"]["geometry.validation.json"],
-                  "exporter_sha256":file_hash(Path(__file__)),"cadquery":cq.__version__,"ezdxf":ezdxf.__version__}
+                  "exporter_sha256":file_hash(Path(__file__)),"exact_curves_sha256":file_hash(Path(exact_curves.__file__)),"cadquery":cq.__version__,"ezdxf":ezdxf.__version__}
         key=digest(identity)
         dest=path/"cad"/key
         def check():

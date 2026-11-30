@@ -57,9 +57,8 @@ class DXFTests(unittest.TestCase):
         d.modelspace().add_ellipse((4,4),major_axis=(2,0),ratio=.5)
         self.save(d)
         dest,meta=self.result()
-        self.assertFalse(meta["draft_available"])
-        self.assertFalse((dest/"geometry.draft.json").exists())
-        self.assertIn("ELLIPSE",[e["type"] for e in meta["unsupported"]])
+        self.assertTrue(meta["draft_available"])
+        self.assertEqual(json.loads((dest/"geometry.draft.json").read_text())["entities"][1]["type"],"ellipse")
         self.assertEqual(meta["native_curves"][0]["parameters"]["ratio"],.5)
     def test_tilt_and_bad_file(self):
         d=ezdxf.new("R2010",units=4)

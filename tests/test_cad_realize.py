@@ -35,6 +35,21 @@ class CADTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 export_geometry(d,result.solved_geometry,out)
 
+    def test_exact_curves_roundtrip(self):
+        import math
+        d=self.fixture()
+        meta={"source":"a"*64,"confidence":1}
+        d["entities"]=[{"id":"ellipse","type":"ellipse","center":[0,0],"major_axis":[4,3],"ratio":.5,"start_param":.3,"sweep":4.,**meta},
+                       {"id":"spline","type":"spline","degree":2,"control_points":[[0,0],[5,10],[10,0]],"knots":[0,0,0,1,1,1],"weights":[1,.7,1],**meta}]
+        result=gir.validate(d)
+        self.assertEqual(result.status,"verified")
+        self.assertEqual(result.dof,0)
+        self.assertIn(gir.Code.DIRECT_CURVES,[x.code for x in result.errors])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertTrue(export_geometry(d,result.solved_geometry,Path(tmp))["roundtrip_verified"])
+        result.solved_geometry[0]["center"]=[1,1]
+        self.assertTrue(gir.verify(d,result.solved_geometry))
+
     def test_reject_unitless_and_corruption(self):
         d=self.fixture()
         result=gir.validate(d)

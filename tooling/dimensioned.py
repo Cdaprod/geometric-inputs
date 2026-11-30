@@ -7,6 +7,9 @@ def bounds(entities):
     pts=[]
     for e in entities:
         if e["type"]=="line":pts.extend([e["start"],e["end"]]);continue
+        if e["type"] in ("ellipse","spline"):
+            # Exact overall extents for these curves require extremum solving, not sampling.
+            raise ValueError("extent drawing supports line/circle/arc only")
         c=e["center"];r=radius(e)
         if e["type"]=="arc":pts.extend([e["start"],e["end"]])
         for t in (0,math.pi/2,math.pi,3*math.pi/2):

@@ -106,6 +106,7 @@ function fit() {
   const points=[];
   for(const e of draft?.entities||[]) {
     if(e.type==="line")points.push(e.start,e.end);
+    else if(["ellipse","spline"].includes(e.type))points.push(...directPoints(e));
     else if(e.type==="circle"||e.type==="arc") {
       const r=e.type==="circle"?e.radius:Math.hypot(e.start[0]-e.center[0],e.start[1]-e.center[1]);
       points.push([e.center[0]-r,e.center[1]-r],[e.center[0]+r,e.center[1]+r]);
@@ -118,6 +119,20 @@ function fit() {
   $("canvas").setAttribute("viewBox",[minx-pad,miny-pad,w+2*pad,h+2*pad].join(" "));
   draw();
 }
+function directPoints(e){
+  if(e.type==="ellipse"){
+    const [x,y]=e.center,[a,b]=e.major_axis,r=e.ratio;
+    return Array.from({length:129},(_,i)=>{const t=e.start_param+e.sweep*i/128,c=Math.cos(t),s=Math.sin(t);return [x+a*c-b*r*s,y+b*c+a*r*s];});
+  }
+  const p=e.degree,k=e.knots,n=e.control_points.length,w=e.weights;
+  return Array.from({length:129},(_,index)=>{
+    const t=index/128,u=k[p]+(k[n]-k[p])*t;let span=n-1;
+    if(index<128){for(let i=p;i<n;i++)if(k[i]<=u&&u<k[i+1]){span=i;break;}}
+    const d=Array.from({length:p+1},(_,j)=>{const i=span-p+j;return [e.control_points[i][0]*w[i],e.control_points[i][1]*w[i],w[i]];});
+    for(let r=1;r<=p;r++)for(let j=p;j>=r;j--){const i=span-p+j,den=k[i+p-r+1]-k[i],a=den?(u-k[i])/den:0;d[j]=d[j].map((v,h)=>(1-a)*d[j-1][h]+a*v);}
+    return [d[p][0]/d[p][2],d[p][1]/d[p][2]];
+  });
+}
 function shape(e,cls) {
   let el;
   if(e.type==="line")el=svg("line",{x1:e.start[0],y1:-e.start[1],x2:e.end[0],y2:-e.end[1]});
@@ -126,7 +141,8 @@ function shape(e,cls) {
     const [x,y]=e.start,[u,v]=e.end,[cx,cy]=e.center;
     const r=Math.hypot(x-cx,y-cy), sweep=(Math.atan2(v-cy,u-cx)-Math.atan2(y-cy,x-cx)+2*Math.PI)%(2*Math.PI);
     el=svg("path",{d:"M "+x+" "+(-y)+" A "+r+" "+r+" 0 "+(sweep>Math.PI?1:0)+" 0 "+u+" "+(-v)});
-  }else return null;
+  }else if(["ellipse","spline"].includes(e.type))el=svg("polyline",{points:directPoints(e).map(p=>p[0]+","+(-p[1])).join(" ")});
+  else return null;
   el.setAttribute("class",cls); return el;
 }
 function draw() {
@@ -162,7 +178,8 @@ $("canvas").addEventListener("pointermove",event=>{
 for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("canvas").addEventListener(ev,()=>{drag=null;});
 function refreshFields() {
   const fields=$("fields"); fields.replaceChildren(); const e=active(); if(!e)return;
-  for(const k of ["start","end","center","radius","confidence"])if(k in e){
+  if(e.type==="spline"){const p=document.createElement("p");p.textContent="Edit control points, knots and weights in Advanced IR editing.";fields.append(p);}
+  for(const k of ["start","end","center","radius","major_axis","ratio","start_param","sweep","confidence"])if(k in e){
     const row=document.createElement("div");row.className="field-row"; const values=Array.isArray(e[k])?e[k]:[e[k]];
     values.forEach((v,i)=>{
       const label=document.createElement("label");label.textContent=k+(values.length===2?(i===0?" X":" Y"):"");
@@ -181,6 +198,7 @@ function refreshInspector() {
   refreshFields();
   const refs=[];
   for(const e of draft?.entities||[]){
+    if(["ellipse","spline"].includes(e.type))continue;
     refs.push([e.id,e.id+" (whole entity)"]);
     for(const p of ["start","end","center"])if(e[p])refs.push([e.id+":"+p,e.id+" · "+p]);
   }
@@ -216,7 +234,9 @@ function plausible(ir){
   if(!ir||ir.schema_version!==1||!["mm","unitless"].includes(ir.units)||!Array.isArray(ir.entities)||!Array.isArray(ir.constraints)||!Array.isArray(ir.unresolved)||ir.entities.length>32||ir.constraints.length>96)throw Error("Expected a Geometry IR v1 draft.");
   const point=p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=1000000);
   for(const e of ir.entities){
-    if(!e||typeof e.id!=="string"||!["line","circle","arc"].includes(e.type))throw Error("Unsupported entity.");
+    if(!e||typeof e.id!=="string"||!["line","circle","arc","ellipse","spline"].includes(e.type))throw Error("Unsupported entity.");
+    if(e.type==="ellipse"&&(!point(e.center)||!point(e.major_axis)||!Number.isFinite(e.ratio)||e.ratio<=0||e.ratio>1||!Number.isFinite(e.start_param)||e.start_param<0||e.start_param>=2*Math.PI||!Number.isFinite(e.sweep)||e.sweep<=0||e.sweep>2*Math.PI))throw Error("Malformed ellipse.");
+    if(e.type==="spline"&&(!Number.isInteger(e.degree)||e.degree<1||e.degree>11||!Array.isArray(e.control_points)||e.control_points.length<=e.degree||e.control_points.length>128||!e.control_points.every(point)||!Array.isArray(e.weights)||e.weights.length!==e.control_points.length||!e.weights.every(x=>Number.isFinite(x)&&x>0)||!Array.isArray(e.knots)||e.knots.length!==e.control_points.length+e.degree+1||!e.knots.every((x,i)=>Number.isFinite(x)&&(!i||x>=e.knots[i-1]))||e.knots[e.degree]>=e.knots[e.control_points.length]))throw Error("Malformed spline.");
     if(e.type==="line"&&(!point(e.start)||!point(e.end))||e.type==="circle"&&(!point(e.center)||!Number.isFinite(e.radius)||e.radius<=0)||e.type==="arc"&&(!point(e.center)||!point(e.start)||!point(e.end)))throw Error("Malformed geometry coordinates.");
   }
   for(const c of ir.constraints)if(!c||typeof c.id!=="string"||!Array.isArray(c.refs)||!c.refs.every(r=>r&&typeof r.entity==="string"))throw Error("Malformed constraint.");

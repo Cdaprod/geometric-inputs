@@ -14,7 +14,7 @@ import tempfile
 
 from tooling.inputs import ROOT, discover, file_hash
 from tooling.geometry_ir import context_hash, parse
-from tooling import profile_topology, dimensioned
+from tooling import profile_topology, dimensioned, exact_curves
 
 MAX_BYTES = 25_000_000
 MAX_ENTITIES = 5000
@@ -60,6 +60,7 @@ def analytic(e,scale):
     return {"type":"arc","center":center,"start":a,"end":b}
 
 def sample(e):
+    if e["type"] in exact_curves.TYPES:return exact_curves.samples(e)
     if e["type"]=="line":
         return [e["start"],e["end"]]
     x,y=e["center"]
@@ -168,16 +169,18 @@ def inspect(source,out,context):
                             "fit_points":[list(p) for p in e.fit_points],
                             "knots":list(e.knots),"weights":list(e.weights)}
                 native_curves.append({"handle":handle,"layer":layer,"type":t,"parameters":native})
-                # Approximate display only; never silently flatten exact IR.
-                p=make_path(e)
-                raw=[]
-                for v in p.flattening(distance=.05/factor,segments=8):
-                    raw.append(point(v,factor))
-                    if len(raw)+count>MAX_POINTS:raise ValueError("preview point limit")
-                if len(raw)<2:raise ValueError("empty curve")
-                paths.append(raw);count+=len(raw)
-                unsupported.append({"handle":handle,"type":t,"reason":"preview_only"})
-                continue
+                try:
+                    parts=[exact_curves.from_dxf(e,factor,point)]
+                except ValueError:
+                    p=make_path(e)
+                    raw=[]
+                    for v in p.flattening(distance=.05/factor,segments=8):
+                        raw.append(point(v,factor))
+                        if len(raw)+count>MAX_POINTS:raise ValueError("preview point limit")
+                    if len(raw)<2:raise ValueError("empty curve")
+                    paths.append(raw);count+=len(raw)
+                    unsupported.append({"handle":handle,"type":t,"reason":"preview_only"})
+                    continue
             elif t in ANNOTATIONS:
                 if t=="DIMENSION":
                     dims.append({"handle":handle,"layer":e.dxf.layer,"text":str(e.dxf.get("text",""))[:1000],
@@ -221,12 +224,13 @@ def inspect(source,out,context):
     (out/"dxf.preview.svg").write_text(svg(paths,len(unsupported)),encoding="utf-8")
     if available:
         (out/"geometry.draft.json").write_bytes(encode(parsed))
-        (out/"dimensioned.svg").write_text(dimensioned.measured_svg(parsed),encoding="utf-8")
+        if not any(e["type"] in exact_curves.TYPES for e in parsed["entities"]):
+            (out/"dimensioned.svg").write_text(dimensioned.measured_svg(parsed),encoding="utf-8")
 
 def check(dest,ident):
     m=json.loads((dest/"manifest.json").read_text())
     names=set(m["files"])
-    if m["identity"]!=ident or names not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"}):
+    if m["identity"]!=ident or names not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"}):
         raise ValueError("invalid DXF manifest")
     for n,h in m["files"].items():
         p=dest/n
@@ -246,6 +250,7 @@ def ingest(root):
             ident={"schema_version":1,"source_sha256":s["sha256"],"context_sha256":context_hash(item["inputs"]),
                    "implementation_sha256":file_hash(Path(__file__)),
                    "ir_sha256":file_hash(Path(__file__).with_name("geometry_ir.py")),
+                   "exact_curves_sha256":file_hash(Path(exact_curves.__file__)),
                    "topology_sha256":file_hash(Path(profile_topology.__file__)),
                    "dimensioned_sha256":file_hash(Path(dimensioned.__file__)),
                    "schema_sha256":file_hash(Path(__file__).with_name("geometry_ir.schema.json")),

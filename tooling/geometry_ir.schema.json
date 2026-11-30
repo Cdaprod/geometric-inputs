@@ -178,6 +178,146 @@
               "start",
               "end"
             ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "source": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "type": {
+                "const": "ellipse"
+              },
+              "center": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                }
+              },
+              "major_axis": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                }
+              },
+              "ratio": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1
+              },
+              "start_param": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 6.283185307179586
+              },
+              "sweep": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 6.283185307179586
+              }
+            },
+            "required": [
+              "id",
+              "confidence",
+              "source",
+              "type",
+              "center",
+              "major_axis",
+              "ratio",
+              "start_param",
+              "sweep"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "source": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "type": {
+                "const": "spline"
+              },
+              "degree": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 11
+              },
+              "control_points": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 128,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "knots": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 140,
+                "items": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                }
+              },
+              "weights": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 128,
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000
+                }
+              }
+            },
+            "required": [
+              "id",
+              "confidence",
+              "source",
+              "type",
+              "degree",
+              "control_points",
+              "knots",
+              "weights"
+            ]
           }
         ]
       }

@@ -21,7 +21,8 @@ def pipeline(size):
             "discovery_sha256": file_hash(Path(__file__).with_name("inputs.py")),
             "ink_sha256": file_hash(Path(ink.__file__)),
             "geometry_ir_sha256": file_hash(Path(__file__).with_name("geometry_ir.py")),
-            "geometry_schema_sha256": file_hash(Path(__file__).with_name("geometry_ir.schema.json"))}
+            "geometry_schema_sha256": file_hash(Path(__file__).with_name("geometry_ir.schema.json")),
+            "exact_curves_sha256": file_hash(Path(__file__).with_name("exact_curves.py"))}
 
 
 def snapshot(item, size):
@@ -168,6 +169,7 @@ def reconcile(root, size=1024):
                 geometry["canonical_hash"] = None
             state["geometry_pipeline"] = {"implementation": file_hash(Path(gir.__file__)),
                                           "schema": file_hash(Path(gir.__file__).with_name("geometry_ir.schema.json")),
+                                          "exact_curves": file_hash(Path(gir.__file__).with_name("exact_curves.py")),
                                           "backend": result.backend, "backend_version": result.backend_version}
             if result.status != "verified":
                 blocked.append({"source": proposal["path"], "reason": "geometry proposal " + result.status})

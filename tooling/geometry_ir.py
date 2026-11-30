@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from enum import Enum
 import hashlib
+import copy
 import itertools
 import json
 import math
@@ -267,7 +268,7 @@ def _pack(entities):
 
 
 def _unpack(entities, layout, x):
-    es = {e["id"]:dict(e) for e in entities}
+    es = {e["id"]:copy.deepcopy(e) for e in entities}
     for name,field,i,n in layout:
         es[name][field] = float(x[i]) if n == 1 else x[i:i+n].tolist()
     return es

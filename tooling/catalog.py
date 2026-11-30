@@ -64,7 +64,7 @@ def step_inspections(folder, sources, outputs):
 
 def dxf_inspections(folder,sources,outputs):
     active={s["sha256"] for s in sources.values() if Path(s["path"]).suffix.lower()==".dxf"}
-    context=hashlib.sha256(encode(sorted([{"path":s["path"],"sha256":s["sha256"]} for s in sources.values() if s["path"]!="geometry.ir.json"],key=lambda x:x["path"])).encode()).hexdigest()
+    context=hashlib.sha256(json.dumps(sorted([{"path":s["path"],"sha256":s["sha256"]} for s in sources.values() if s["path"]!="geometry.ir.json"],key=lambda x:x["path"]),sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
     result=[]
     for path,record in outputs.items():
         if not re.fullmatch(r"output/dxf/[0-9a-f]{64}/manifest\.json",path):continue
@@ -74,7 +74,7 @@ def dxf_inspections(folder,sources,outputs):
         if ident.get("source_sha256") not in active or ident.get("context_sha256")!=context:continue
         prefix=path.rsplit("/",1)[0]
         files=m.get("files",{})
-        if set(files) not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"}):continue
+        if set(files) not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg","dimensioned.dxf"}):continue
         if any(outputs.get(prefix+"/"+n,{}).get("sha256")!=h for n,h in files.items()):continue
         metadata=inline(folder,outputs[prefix+"/metadata.json"],True)
         if metadata and metadata.get("status")=="imported":

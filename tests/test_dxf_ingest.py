@@ -92,6 +92,20 @@ class DXFTests(unittest.TestCase):
         self.save(d)
         _,meta=self.result()
         self.assertFalse(meta["draft_available"])
+    def test_dimension_mapping_and_native_drawing(self):
+        d=ezdxf.new("R2010",units=4)
+        m=d.modelspace();m.add_line((0,0),(10,0))
+        m.add_aligned_dim(p1=(0,0),p2=(10,0),distance=2).render()
+        self.save(d)
+        dest,meta=self.result()
+        candidate=meta["dimensions"][0]["distance_candidate"]
+        self.assertEqual(candidate["value"],10)
+        self.assertEqual(candidate["refs"],[[{"entity":"dxf1","port":"start"}],[{"entity":"dxf1","port":"end"}]])
+        ir=json.loads((dest/"geometry.draft.json").read_text())
+        self.assertEqual(ir["constraints"],[])
+        native=ezdxf.readfile(dest/"dimensioned.dxf")
+        self.assertEqual(native.units,4)
+        self.assertEqual(float(native.modelspace().query("DIMENSION")[0].get_measurement()),10)
     def test_negative_bulge_and_ocs(self):
         d=ezdxf.new("R2010",units=4)
         d.modelspace().add_lwpolyline([(0,0,-1),(10,0,0)],format="xyb")

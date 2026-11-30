@@ -154,6 +154,22 @@ class BrowserTests(unittest.TestCase):
             expect(page.locator("#save")).to_be_disabled()
             browser.close()
 
+    def test_direct_curve_authoring(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            page=browser.new_page(viewport={"width":1280,"height":900})
+            page.goto(self.url)
+            expect(page.locator("#connection")).to_have_text("Local workbench")
+            page.locator("#open").click()
+            page.locator("#ellipse").click()
+            page.locator("#spline").click()
+            expect(page.locator("#canvas polyline.entity-shape")).to_have_count(2)
+            page.locator("#note").fill("Add explicit analytic curve definitions.")
+            page.locator("#check").click()
+            expect(page.locator("#validation")).to_contain_text('"status": "verified"')
+            expect(page.locator("#validation")).to_contain_text("direct_curves_not_constraint_solved")
+            browser.close()
+
     def test_drag_and_offline_download(self):
         with sync_playwright() as p:
             browser=p.chromium.launch()

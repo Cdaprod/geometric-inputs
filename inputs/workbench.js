@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const svgNS = "http://www.w3.org/2000/svg";
 const online = location.protocol === "http:" || location.protocol === "https:";
 let connected=false, catalog = [], loaded = null, draft = null, selected = null, solved = null, dirty = false, drag = null, busy = false;
+let layerMap=new Map(),hiddenLayers=new Set();
 const clone = x => JSON.parse(JSON.stringify(x));
 const emptySource = "0".repeat(64);
 const say = (message,error=false) => { $("status").textContent=message; $("status").classList.toggle("error",error); };
@@ -21,7 +22,7 @@ async function task(fn) { if(busy)return; busy=true; buttons(); try{await fn();}
 function discard() { return !dirty||window.confirm("Discard unsaved changes?"); }
 function buttons() {
   const enabled=!!draft&&!busy;
-  for(const k of ["line","circle","arc","fit","download","apply","addconstraint","units","entity"])$(k).disabled=!enabled;
+  for(const k of ["line","circle","arc","ellipse","spline","fit","download","apply","addconstraint","units","entity"])$(k).disabled=!enabled;
   $("remove").disabled=!enabled||!selected;
   $("use-solved").disabled=!enabled||!solved;
   $("check").disabled=!enabled||!loaded||loaded.stale||!dirty;
@@ -42,6 +43,7 @@ function updateDraft(message="Draft changed. Verify before saving.") {
   say(message); buttons();
 }
 function setDraft(ir,origin) {
+  layerMap.clear();hiddenLayers.clear();$("dxf-edit-tools").hidden=true;
   draft=clone(ir); loaded=origin; selected=draft.entities[0]?.id||null; solved=origin?.solved_geometry||null; dirty=false;
   $("title").textContent=origin?origin.workspace:"Offline draft";
   $("dirty").textContent=origin?.stale?"Historical / stale":"Draft loaded";
@@ -96,15 +98,53 @@ async function openCurrent(blank=false) {
     const choice=w.choices.find(c=>c.path===$("revision").value);
     if(!blank&&!choice?.draft)throw Error("This revision has no embedded draft; download the source file.");
     setDraft(blank?blankDraft():plausible(choice.draft),null);
+    if(!blank)setupDXF(w,choice.path);
     $("title").textContent=w.name+" · offline draft";
     say("Static workspace: edit and download a draft. Repository writes and verification require the local service.");return;
   }
   const params={workspace:w.name}; if(!blank)params.path=$("revision").value;
   const result=await api(query("/api/load",params)); setDraft(result.ir,result);
+  if(!blank)setupDXF(w,params.path);
 }
+function visible(e){return !hiddenLayers.has(layerMap.get(e.id));}
+function setupDXF(w,path){
+  const info=(w.dxf_inspections||[]).find(x=>x.draft===path);
+  if(!info)return;
+  const layerUI=$("dxf-layer-controls"),dimUI=$("dxf-dimension-controls");
+  layerUI.replaceChildren();dimUI.replaceChildren();layerMap.clear();hiddenLayers.clear();
+  for(const e of info.metadata.entities||[])for(const id of e.ir_ids||[])layerMap.set(id,e.layer);
+  for(const layer of [...new Set(layerMap.values())].sort()){
+    const label=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.checked=true;cb.className="layer-toggle";cb.dataset.layer=layer;
+    cb.addEventListener("change",()=>{if(cb.checked)hiddenLayers.delete(layer);else hiddenLayers.add(layer);if(active()&&!visible(active()))selected=draft.entities.find(visible)?.id||null;refreshInspector();draw();});
+    label.append(cb,document.createTextNode(" "+layer));layerUI.append(label);
+  }
+  for(const d of info.metadata.dimensions||[]){
+    const c=d.distance_candidate;if(!c?.refs)continue;
+    const row=document.createElement("div");const desc=document.createElement("p");desc.textContent="DXF "+d.handle+" · "+c.value.toPrecision(6)+" mm";row.append(desc);
+    const picks=c.refs.map(refs=>{const s=document.createElement("select");for(const ref of refs)s.append(option(ref.entity+":"+ref.port,ref.entity+" · "+ref.port));row.append(s);return s;});
+    const b=document.createElement("button");b.textContent="Use as driving distance";
+    b.addEventListener("click",()=>{if(busy||draft.units!=="mm")return;
+      if(!confirm("Use the measured DXF annotation as an intentional driving distance?"))return;
+      const [a,b]=picks.map(s=>s.value);if(a===b||![a,b].every(v=>draft.entities.some(e=>e.id===v.split(":")[0]))){say("Select existing distinct ports.",true);return;}
+      draft.constraints.push({id:id("constraint"),type:"distance",refs:[ref(a),ref(b)],value:c.value,source:emptySource,confidence:1});
+      $("note").value+=($("note").value?"\n":"")+"Confirm DXF dimension "+d.handle+" as "+c.value+" mm between "+a+" and "+b+".";
+      updateDraft();refreshInspector();draw();
+    });row.append(b);dimUI.append(row);
+  }
+  $("dxf-edit-tools").hidden=false;draw();
+}
+$("exclude-layers").addEventListener("click",()=>{
+  if(!draft||busy||!hiddenLayers.size)return;
+  if(!confirm("Remove hidden layer geometry and its constraints from this draft?"))return;
+  const keep=draft.entities.filter(visible);if(!keep.length){say("Cannot remove all entities.",true);return;}
+  const ids=new Set(keep.map(e=>e.id));draft.entities=keep;draft.constraints=draft.constraints.filter(c=>c.refs.every(r=>ids.has(r.entity)));
+  selected=keep[0].id;$("note").value+=($("note").value?"\n":"")+"Exclude imported layers: "+[...hiddenLayers].join(", ")+".";
+  updateDraft();refreshInspector();fit();
+});
 function fit() {
   const points=[];
   for(const e of draft?.entities||[]) {
+    if(!visible(e))continue;
     if(e.type==="line")points.push(e.start,e.end);
     else if(["ellipse","spline"].includes(e.type))points.push(...directPoints(e));
     else if(e.type==="circle"||e.type==="arc") {
@@ -150,11 +190,12 @@ function draw() {
   const box=canvas.viewBox.baseVal;
   canvas.append(svg("line",{x1:box.x,y1:0,x2:box.x+box.width,y2:0,class:"axis"}),svg("line",{x1:0,y1:box.y,x2:0,y2:box.y+box.height,class:"axis"}));
   for(const e of draft?.entities||[]) {
+    if(!visible(e))continue;
     const el=shape(e,"entity-shape"+(e.id===selected?" selected":"")); if(!el)continue;
     el.addEventListener("pointerdown",event=>{event.stopPropagation();if(busy)return;selected=e.id;refreshInspector();draw();});canvas.append(el);
   }
-  for(const e of solved||[]) { const el=shape(e,"solved");if(el)canvas.append(el); }
-  const e=active(); if(!e)return;
+  for(const e of solved||[]) { if(!visible(e))continue;const el=shape(e,"solved");if(el)canvas.append(el); }
+  const e=active(); if(!e||!visible(e))return;
   const radius=Math.max(box.width,box.height)*.009;
   for(const port of ["start","end","center"])if(e[port]){
     const h=svg("circle",{cx:e[port][0],cy:-e[port][1],r:radius,class:"handle","data-port":port});
@@ -193,7 +234,7 @@ function refreshFields() {
   }
 }
 function refreshInspector() {
-  $("entity").replaceChildren(...(draft?.entities||[]).map(e=>option(e.id,e.id+" · "+e.type)));
+  $("entity").replaceChildren(...(draft?.entities||[]).filter(visible).map(e=>option(e.id,e.id+" · "+e.type)));
   if(selected)$("entity").value=selected;
   refreshFields();
   const refs=[];
@@ -217,6 +258,8 @@ function addEntity(type){
   const e={id:id(type),type,confidence:1,source:emptySource};
   if(type==="line"){e.start=[x-r,y];e.end=[x+r,y];}
   else if(type==="circle"){e.center=[x,y];e.radius=r;}
+  else if(type==="ellipse"){e.center=[x,y];e.major_axis=[r,0];e.ratio=.5;e.start_param=0;e.sweep=2*Math.PI;}
+  else if(type==="spline"){e.degree=2;e.control_points=[[x-r,y],[x,y+r],[x+r,y]];e.knots=[0,0,0,1,1,1];e.weights=[1,1,1];}
   else{e.center=[x,y];e.start=[x+r,y];e.end=[x,y+r];}
   draft.entities.push(e);selected=e.id;updateDraft();refreshInspector();fit();
 }
@@ -269,7 +312,7 @@ $("append-note").addEventListener("click",()=>task(async()=>{
 $("offline-new").addEventListener("click",()=>{if(discard())setDraft({schema_version:1,units:"unitless",context_sha256:emptySource,entities:[],constraints:[],unresolved:[]},null);});
 $("open").addEventListener("click",()=>task(()=>openCurrent(false)));
 $("new").addEventListener("click",()=>task(()=>openCurrent(true)));
-for(const type of ["line","circle","arc"])$(type).addEventListener("click",()=>addEntity(type));
+for(const type of ["line","circle","arc","ellipse","spline"])$(type).addEventListener("click",()=>addEntity(type));
 $("fit").addEventListener("click",fit);
 $("use-solved").addEventListener("click",()=>{if(!solved)return;draft.entities=clone(solved);selected=draft.entities[0]?.id||null;updateDraft("Solver coordinates copied into the editable proposal. Review before saving.");refreshInspector();fit();});
 $("entity").addEventListener("change",()=>{selected=$("entity").value;refreshFields();draw();});

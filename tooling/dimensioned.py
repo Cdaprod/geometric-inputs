@@ -34,3 +34,34 @@ def measured_svg(ir):
             f'<g fill="#168479" font-family="sans-serif" font-size="{f(text)}"><text x="{f((x+u)/2)}" y="{f(top-text*.3)}" text-anchor="middle">{w:.6g}{unit}</text>'
             f'<text x="{f(right+text*.3)}" y="{f((-v-y)/2)}" transform="rotate(-90 {f(right+text*.3)} {f((-v-y)/2)})" text-anchor="middle">{h:.6g}{unit}</text></g>\\n'
             '</svg>\\n').replace("\\n","\n")
+
+
+def measured_dxf(ir,path):
+    """Native DIMENSION annotations of overall measured extents (metric analytic curves)."""
+    import ezdxf
+    if ir["units"]!="mm":raise ValueError("metric drawing required")
+    x,y,u,v=bounds(ir["entities"]);w,h=u-x,v-y
+    doc=ezdxf.new("R2010",units=4)
+    doc.layers.new("MEASURED_EXTENTS")
+    model=doc.modelspace()
+    for e in ir["entities"]:
+        if e["type"]=="line":model.add_line(e["start"],e["end"])
+        elif e["type"]=="circle":model.add_circle(e["center"],e["radius"])
+        else:
+            a=math.degrees(angle(e["center"],e["start"]))%360
+            model.add_arc(e["center"],radius(e),a,(a+math.degrees(sweep(e)))%360)
+    offset=max(w,h)*.15
+    expected=[]
+    for extent,base,p1,p2,theta in ((w,(x,v+offset),(x,v),(u,v),0),
+                                    (h,(u+offset,y),(u,y),(u,v),90)):
+        if extent<=1e-8:continue
+        annot=model.add_linear_dim(base=base,p1=p1,p2=p2,angle=theta,
+                                   dxfattribs={"layer":"MEASURED_EXTENTS"})
+        annot.render()
+        expected.append(extent)
+    doc.saveas(path)
+    reopened=ezdxf.readfile(path)
+    if reopened.units!=4 or reopened.audit().errors:raise ValueError("invalid measured DXF")
+    actual=[float(e.get_measurement()) for e in reopened.modelspace().query("DIMENSION")]
+    if len(actual)!=len(expected) or any(abs(a-b)>1e-6 for a,b in zip(actual,expected)):
+        raise ValueError("dimension annotation roundtrip mismatch")

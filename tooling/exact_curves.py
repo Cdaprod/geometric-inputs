@@ -13,8 +13,8 @@ def valid(e):
         a=math.hypot(*e["major_axis"])
         return a>=1e-5 and a*e["ratio"]>=1e-5 and 0<=e["start_param"]<TAU and 0<e["sweep"]<=TAU
     n=len(e["control_points"]);p=e["degree"];k=e["knots"];w=e["weights"]
-    if not 1<=p<n or len(k)!=n+p+1 or len(w)!=n or any(x<=0 for x in w):return False
-    if any(a>b for a,b in zip(k,k[1:])) or k[p]>=k[n]:return False
+    if type(p) is not int or not 1<=p<n or len(k)!=n+p+1 or len(w)!=n or any(x<1e-9 for x in w):return False
+    if any(a>b for a,b in zip(k,k[1:])) or k[n]-k[p]<1e-12:return False
     if k[:p+1]!=[k[p]]*(p+1) or k[n:]!=[k[n]]*(p+1):return False
     if k[p+1]<=k[p] or k[n-1]>=k[n]:return False
     run=1

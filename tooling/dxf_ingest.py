@@ -183,8 +183,17 @@ def inspect(source,out,context):
                     continue
             elif t in ANNOTATIONS:
                 if t=="DIMENSION":
-                    dims.append({"handle":handle,"layer":e.dxf.layer,"text":str(e.dxf.get("text",""))[:1000],
-                                 "dimension_type":int(e.dxf.dimtype)})
+                    annotation={"handle":handle,"layer":layer,"text":str(e.dxf.get("text",""))[:1000],
+                                 "dimension_type":int(e.dxf.dimtype)}
+                    if not chain and scale is not None and (e.dxf.dimtype&7) in (0,1) and annotation["text"] in ("","<>"):
+                        try:
+                            a,b=point(e.dxf.defpoint2,scale),point(e.dxf.defpoint3,scale)
+                            measure=float(e.get_measurement())*scale
+                            if measure>1e-5 and abs(measure-math.dist(a,b))<=1e-6:
+                                annotation["distance_candidate"]={"value":measure,"points":[a,b]}
+                        except (ValueError,TypeError,AttributeError,ArithmeticError):
+                            pass
+                    dims.append(annotation)
                 unsupported.append({"handle":handle,"type":t,"reason":"annotation_not_geometry"})
                 continue
             else:
@@ -200,6 +209,17 @@ def inspect(source,out,context):
             paths.extend(local);count+=n
         except (ValueError,TypeError,ArithmeticError,AttributeError,NotImplementedError) as exc:
             unsupported.append({"handle":handle,"type":t,"reason":str(exc)[:200]})
+    # Match measured dimension definition points to explicit IR ports. No implicit constraint.
+    for annotation in dims:
+        candidate=annotation.get("distance_candidate")
+        if not candidate:continue
+        refs=[]
+        for p in candidate["points"]:
+            matches=[{"entity":e["id"],"port":port} for e in entities if e["type"] not in exact_curves.TYPES
+                     for port in ("start","end","center") if port in e and math.dist(e[port],p)<=1e-6]
+            refs.append(matches)
+        if all(refs):candidate["refs"]=refs
+        else:annotation.pop("distance_candidate")
     # A draft may omit annotations only, never unsupported geometry.
     blockers=[x for x in unsupported if x["reason"]!="annotation_not_geometry"]
     unresolved=[] if scale is not None else [{"quantity":"DXF physical units","source":context["source_sha256"],"confidence":0}]
@@ -226,11 +246,12 @@ def inspect(source,out,context):
         (out/"geometry.draft.json").write_bytes(encode(parsed))
         if not any(e["type"] in exact_curves.TYPES for e in parsed["entities"]):
             (out/"dimensioned.svg").write_text(dimensioned.measured_svg(parsed),encoding="utf-8")
+            if parsed["units"]=="mm":dimensioned.measured_dxf(parsed,out/"dimensioned.dxf")
 
 def check(dest,ident):
     m=json.loads((dest/"manifest.json").read_text())
     names=set(m["files"])
-    if m["identity"]!=ident or names not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"}):
+    if m["identity"]!=ident or names not in ({"metadata.json","dxf.preview.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg"},{"metadata.json","dxf.preview.svg","geometry.draft.json","dimensioned.svg","dimensioned.dxf"}):
         raise ValueError("invalid DXF manifest")
     for n,h in m["files"].items():
         p=dest/n

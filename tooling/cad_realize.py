@@ -14,7 +14,7 @@ import ezdxf
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.GeomAbs import GeomAbs_Line, GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_BSplineCurve
 
-from tooling import geometry_ir as gir, exact_curves
+from tooling import geometry_ir as gir, exact_curves, dimensioned
 from tooling.inputs import ROOT, discover, file_hash
 from tooling.constraints import digest
 
@@ -198,6 +198,10 @@ def export_geometry(ir, solved, out):
         raise ValueError("invalid STEP roundtrip")
     verify_signatures(expected,[step_signature(e) for s in actual for e in s.Edges()])
     (out/"geometry.solved.json").write_text(json.dumps({**ir,"entities":solved},sort_keys=True,indent=2,allow_nan=False)+"\n")
+    if not any(e["type"] in exact_curves.TYPES for e in solved):
+        final_ir={**ir,"entities":solved}
+        (out/"dimensioned.svg").write_text(dimensioned.measured_svg(final_ir),encoding="utf-8")
+        dimensioned.measured_dxf(final_ir,out/"dimensioned.dxf")
     return {"entity_count":len(expected),"representation":"analytic_planar_edges","units":"mm",
             "roundtrip_verified":True,"linear_tolerance_mm":TOL,"solid":False}
 
@@ -231,12 +235,14 @@ def realize(root,report):
         if ir["units"]!="mm" or ir["unresolved"] or gir.verify(ir,solved):
             raise ValueError("geometry failed independent verification")
         identity={"schema_version":1,"revision":rev,"validation_sha256":g["files"]["geometry.validation.json"],
-                  "exporter_sha256":file_hash(Path(__file__)),"exact_curves_sha256":file_hash(Path(exact_curves.__file__)),"cadquery":cq.__version__,"ezdxf":ezdxf.__version__}
+                  "exporter_sha256":file_hash(Path(__file__)),"exact_curves_sha256":file_hash(Path(exact_curves.__file__)),"dimensioned_sha256":file_hash(Path(dimensioned.__file__)),"cadquery":cq.__version__,"ezdxf":ezdxf.__version__}
         key=digest(identity)
         dest=path/"cad"/key
         def check():
             data=json.loads((dest/"manifest.json").read_text())
-            if data["identity"]!=identity or set(data["files"])!={"geometry.dxf","geometry.step","geometry.solved.json"}:
+            required={"geometry.dxf","geometry.step","geometry.solved.json"}
+            if not any(e["type"] in exact_curves.TYPES for e in solved):required|={"dimensioned.svg","dimensioned.dxf"}
+            if data["identity"]!=identity or set(data["files"])!=required:
                 raise ValueError("invalid realization manifest")
             for n,h in data["files"].items():
                 if (dest/n).is_symlink() or file_hash(dest/n)!=h:

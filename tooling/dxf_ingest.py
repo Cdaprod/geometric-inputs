@@ -165,9 +165,9 @@ def inspect(source,out,context):
                             "extrusion":list(e.dxf.extrusion)}
                 else:
                     native={"degree":e.dxf.degree,"flags":e.dxf.flags,
-                            "control_points":[list(p) for p in e.control_points],
-                            "fit_points":[list(p) for p in e.fit_points],
-                            "knots":list(e.knots),"weights":list(e.weights)}
+                            "control_points":[[float(x) for x in p] for p in e.control_points],
+                            "fit_points":[[float(x) for x in p] for p in e.fit_points],
+                            "knots":[float(x) for x in e.knots],"weights":[float(x) for x in e.weights]}
                 native_curves.append({"handle":handle,"layer":layer,"type":t,"parameters":native})
                 try:
                     parts=[exact_curves.from_dxf(e,factor,point)]

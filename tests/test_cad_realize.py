@@ -47,7 +47,7 @@ class CADTests(unittest.TestCase):
         self.assertIn(gir.Code.DIRECT_CURVES,[x.code for x in result.errors])
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(export_geometry(d,result.solved_geometry,Path(tmp))["roundtrip_verified"])
-        result.solved_geometry[0]["center"]=[1,1]
+        next(e for e in result.solved_geometry if e["id"]=="ellipse")["center"]=[1,1]
         self.assertTrue(gir.verify(d,result.solved_geometry))
 
     def test_reject_unitless_and_corruption(self):

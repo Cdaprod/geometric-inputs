@@ -92,6 +92,16 @@ class DXFTests(unittest.TestCase):
         self.save(d)
         _,meta=self.result()
         self.assertFalse(meta["draft_available"])
+    def test_rational_spline_import(self):
+        d=ezdxf.new("R2010",units=4)
+        d.modelspace().add_rational_spline([(0,0),(5,8),(10,0)],[1,.7,1],degree=2,knots=[0,0,0,1,1,1])
+        self.save(d)
+        dest,meta=self.result()
+        self.assertTrue(meta["draft_available"])
+        e=json.loads((dest/"geometry.draft.json").read_text())["entities"][0]
+        self.assertEqual(e["type"],"spline")
+        self.assertEqual(e["weights"],[1,.7,1])
+        self.assertEqual(e["knots"],[0,0,0,1,1,1])
     def test_dimension_mapping_and_native_drawing(self):
         d=ezdxf.new("R2010",units=4)
         m=d.modelspace();m.add_line((0,0),(10,0))

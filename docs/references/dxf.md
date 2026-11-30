@@ -15,7 +15,7 @@ DXF is a native source, not a raster trace. Its group codes and object coordinat
 | HATCH, REGION, MESH, 3DSOLID | Native source retained; no reduced IR |
 | Layers / blocks | Inventory, layer visibility/exclusion controls, bounded block expansion |
 
-Only model space and world XY (z=0) are reduced. Unknown scale is unitless. Explicit closed polylines and circles are detected, not certified as valid machining boundaries. Layer visibility is recorded but the curve preview does not reproduce drawing styling. Dimensions are annotation metadata, not verified constraints. No paper space, xrefs, feature history or automatic solid construction. Entity limits, parser timeout and audit checks are not a sandbox. Geometry IR v1 has a 32-entity limit. New journal or source evidence changes the context key, leaving historical inspections untouched.
+Only model space and world XY (z=0) are reduced. Unknown scale is unitless. Explicit closed polylines and circles are detected, not certified as valid machining boundaries. Layer visibility is recorded and the workbench can filter imported layers; the curve preview does not reproduce drawing styling. Dimensions start as annotation metadata, not verified constraints. No paper space, xrefs, feature history or automatic solid construction. Entity limits, parser timeout and audit checks are not a sandbox. Geometry IR v1 has a 32-entity limit. New journal or source evidence changes the context key, leaving historical inspections untouched.
 
 Future extensions: general constraint solving on ellipses/splines, periodic/fit-only spline import, arbitrary block transforms, topology on direct curves, angular/radial/projected dimensions, and persistent layer semantics in the neutral IR.
 

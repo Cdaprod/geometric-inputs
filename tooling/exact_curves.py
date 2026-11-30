@@ -61,7 +61,8 @@ def from_dxf(e,scale,point):
     else:
         # Fit-only, periodic and closed-flag splines are not silently reconstructed.
         if e.dxf.flags&3:raise ValueError("closed/periodic spline requires native extension")
-        pts=[point(p,scale) for p in e.control_points]
+        from ezdxf.math import Vec3
+        pts=[point(Vec3(p),scale) for p in e.control_points]
         result={"type":"spline","degree":int(e.dxf.degree),"control_points":pts,
                 "knots":[float(x) for x in e.knots],"weights":[float(x) for x in e.weights] or [1.]*len(pts)}
     if not valid(result):raise ValueError("unsupported or degenerate exact curve")

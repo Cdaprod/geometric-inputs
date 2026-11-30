@@ -4,6 +4,9 @@ A filesystem-first workspace for evolving creative geometric ideas. No CAD appli
 
 ## Visual geometry workbench
 
+The local drawing room follows three steps: **Sketch** for editable geometry, **Freehand** for raw drawing evidence, and **Review & save** for your rationale and proposal verification. Scroll to zoom around the pointer, Shift-drag to pan, or use the canvas buttons to fit the view and toggle the visual grid. **Focus view** expands the canvas. These view controls never change geometry coordinates or imply measured scale. On smaller screens the library and inspector appear beneath the canvas.
+
+
 ![Actual Chromium screenshot of the geometry workbench with a synthetic sketch](docs/assets/workbench-preview.jpg)
 
 *Captured from the running index page using a synthetic demonstration workspace; no user input was modified.*

@@ -186,6 +186,7 @@ function shape(e,cls) {
   el.setAttribute("class",cls); return el;
 }
 function draw() {
+  $("canvas-empty").hidden=!!draft?.entities.length;
   const canvas=$("canvas"); canvas.replaceChildren();
   const box=canvas.viewBox.baseVal;
   canvas.append(svg("line",{x1:box.x,y1:0,x2:box.x+box.width,y2:0,class:"axis"}),svg("line",{x1:0,y1:box.y,x2:0,y2:box.y+box.height,class:"axis"}));
@@ -342,7 +343,62 @@ if(online)task(async()=>{
     connected=true;await refreshCatalog();
     $("connection").textContent="Local workbench";
     if(!catalog.length)$("create-tools").open=true;
-    say("Select a workspace and open an existing proposal, or create a new sketch.");
+    if(catalog.length) await openCurrent(!$("revision").value);
+    else setDraft(blankDraft(),null);
+    say("Ready to explore. Add a curve, draw freehand, or choose a workspace.");
   }catch(e){await staticMode("Offline / static");}
 });
 else task(()=>staticMode("Offline / file"));
+
+
+// View controls only affect the viewport. Geometry remains in its original coordinates.
+function viewMode(mode){
+  document.body.dataset.mode=mode;
+  for(const button of document.querySelectorAll(".workflow-tabs button"))button.setAttribute("aria-pressed",String(button.dataset.mode===mode));
+  if(mode==="freehand"){
+    $("ink-tools").open=true;
+    if(!$("ink-target").value)$("ink-target").value=$("workspace").value;
+  }
+  if(mode==="review")$("note").focus();
+}
+for(const button of document.querySelectorAll(".workflow-tabs button"))button.addEventListener("click",()=>viewMode(button.dataset.mode));
+$("start-line").addEventListener("click",()=>{if(!draft)setDraft(blankDraft(),null);addEntity("line");});
+$("start-freehand").addEventListener("click",()=>viewMode("freehand"));
+$("focus-view").addEventListener("click",()=>{
+  const on=document.body.classList.toggle("focus-mode");
+  $("focus-view").setAttribute("aria-pressed",String(on));
+  $("focus-view").textContent=on?"Exit focus":"Focus view";
+});
+$("toggle-grid").addEventListener("click",()=>{
+  const hidden=document.body.classList.toggle("no-grid");
+  $("toggle-grid").setAttribute("aria-pressed",String(!hidden));
+});
+function zoomView(factor,anchor){
+  const box=$("canvas").viewBox.baseVal;
+  const width=box.width*factor,height=box.height*factor;
+  if(width<.001||width>1e8)return;
+  const x=anchor?.x??box.x+box.width/2,y=anchor?.y??box.y+box.height/2;
+  $("canvas").setAttribute("viewBox",[x+(box.x-x)*factor,y+(box.y-y)*factor,width,height].join(" "));
+}
+$("zoom-in").addEventListener("click",()=>zoomView(.8));
+$("zoom-out").addEventListener("click",()=>zoomView(1.25));
+$("reset-view").addEventListener("click",fit);
+$("canvas").addEventListener("wheel",event=>{
+  event.preventDefault();
+  const point=new DOMPoint(event.clientX,event.clientY).matrixTransform($("canvas").getScreenCTM().inverse());
+  zoomView(event.deltaY>0?1.1:1/1.1,point);
+},{passive:false});
+let panView=null;
+$("canvas").addEventListener("pointerdown",event=>{
+  if(!event.shiftKey&&event.button!==1)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const box=$("canvas").viewBox.baseVal;
+  panView={pointer:event.pointerId,x:event.clientX,y:event.clientY,box:[box.x,box.y,box.width,box.height]};
+  $("canvas").setPointerCapture(event.pointerId);
+},true);
+$("canvas").addEventListener("pointermove",event=>{
+  if(!panView||event.pointerId!==panView.pointer)return;
+  const matrix=$("canvas").getScreenCTM(),[x,y,w,h]=panView.box;
+  $("canvas").setAttribute("viewBox",[x-(event.clientX-panView.x)/matrix.a,y-(event.clientY-panView.y)/matrix.d,w,h].join(" "));
+});
+for(const type of ["pointerup","pointercancel","lostpointercapture"])$("canvas").addEventListener(type,()=>{panView=null;});

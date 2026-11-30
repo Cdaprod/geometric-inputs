@@ -98,7 +98,8 @@ class Workbench:
                                "proposal_sha256": known.get("geometry.ir.json", {}).get("sha256"),
                                "choices": choices, "images": images,
                                "has_notes": "input.md" in known,
-                               "files": [s["path"] for s in item["inputs"]]})
+                               "files": [s["path"] for s in item["inputs"]],
+                               "outputs": [s["path"] for s in item["outputs"] if s["size_bytes"] <= MAX_IMAGE]})
             return {"workspaces": result}
 
     def load(self, name, path=None):
@@ -149,6 +150,13 @@ class Workbench:
             if not media:
                 raise ValueError("unsupported preview format")
             return read_small(self.folder(name) / path, MAX_IMAGE), media
+
+    def artifact(self, name, path):
+        with self.lock:
+            item = self.item(name)
+            if not any(s["path"] == path for s in item["outputs"]):
+                raise ValueError("not a generated artifact")
+            return read_small(self.folder(name) / path, MAX_IMAGE)
 
     def prepare(self, request):
         """Validate optimistic concurrency and build immutable human-edit evidence."""
@@ -268,11 +276,13 @@ def handler_for(workbench, host, port):
               "workbench.css": ("workbench.css", "text/css; charset=utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
-        def send(self, status, data, media="application/json"):
+        def send(self, status, data, media="application/json", attachment=False):
             self.send_response(status)
             self.send_header("Content-Type", media)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            if attachment:
+                self.send_header("Content-Disposition", "attachment")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
@@ -306,6 +316,8 @@ def handler_for(workbench, host, port):
                 elif url.path == "/api/image":
                     data, media = workbench.image(get("workspace"), get("path"))
                     self.send(200, data, media)
+                elif url.path == "/api/artifact":
+                    self.send(200, workbench.artifact(get("workspace"), get("path")), "application/octet-stream", attachment=True)
                 else:
                     self.send(404, payload({"error": "not found"}))
             except (ValueError, TypeError, KeyError, OSError) as exc:

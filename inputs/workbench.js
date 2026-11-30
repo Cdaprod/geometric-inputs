@@ -1,0 +1,213 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const svgNS = "http://www.w3.org/2000/svg";
+const online = location.protocol === "http:" || location.protocol === "https:";
+let catalog = [], loaded = null, draft = null, selected = null, solved = null, dirty = false, drag = null, busy = false;
+const clone = x => JSON.parse(JSON.stringify(x));
+const emptySource = "0".repeat(64);
+const say = (message,error=false) => { $("status").textContent=message; $("status").classList.toggle("error",error); };
+function option(value,label) { const o=document.createElement("option"); o.value=value; o.textContent=label; return o; }
+function svg(tag,attrs={}) { const el=document.createElementNS(svgNS,tag); for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v)); return el; }
+function active() { return draft?.entities.find(e=>e.id===selected); }
+function id(prefix) { const used=new Set([...(draft?.entities||[]),...(draft?.constraints||[])].map(e=>e.id)); let i=1; while(used.has(prefix+i))i++; return prefix+i; }
+async function api(path,data) {
+  const res=await fetch(path,data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-Workbench":"1"},body:JSON.stringify(data)});
+  const result=await res.json();
+  if(!res.ok)throw Error(result.error||"Request failed");
+  return result;
+}
+function query(path,values) { return path+"?"+new URLSearchParams(values); }
+async function task(fn) { if(busy)return; busy=true; buttons(); try{await fn();}catch(e){say(e.message,true);}finally{busy=false;buttons();} }
+function discard() { return !dirty||window.confirm("Discard unsaved changes?"); }
+function buttons() {
+  const enabled=!!draft&&!busy;
+  for(const k of ["line","circle","arc","fit","download","apply","addconstraint","units","entity"])$(k).disabled=!enabled;
+  $("remove").disabled=!enabled||!selected;
+  $("check").disabled=!enabled||!loaded||loaded.stale||!dirty;
+  $("save").disabled=$("check").disabled;
+  for(const k of ["workspace","revision","open","new"])$(k).disabled=busy||!catalog.length;
+  $("import").disabled=busy;
+}
+function updateDraft(message="Draft changed. Verify before saving.") {
+  dirty=true; solved=null; $("dirty").textContent="Unsaved draft"; $("validation").textContent="Not checked.";
+  $("raw").value=JSON.stringify(draft,null,2);
+  say(message); buttons();
+}
+function setDraft(ir,origin) {
+  draft=clone(ir); loaded=origin; selected=draft.entities[0]?.id||null; solved=null; dirty=false;
+  $("title").textContent=origin?origin.workspace:"Offline draft";
+  $("dirty").textContent=origin?.stale?"Historical / stale":"Draft loaded";
+  $("note").value=""; $("validation").textContent="Not checked.";
+  $("raw").value=JSON.stringify(draft,null,2); $("units").value=draft.units;
+  refreshInspector(); fit(); buttons();
+  say(origin?.stale?"Historical evidence is stale. View or export only; re-interpret before saving.":origin?"Edit the sketch or create entities. Save requires a correction note.":"Offline draft: edit and download; no repository write access.");
+}
+function currentWorkspace() { return catalog.find(w=>w.name===$("workspace").value); }
+async function refreshCatalog(preferred) {
+  catalog=(await api("/api/catalog")).workspaces;
+  const select=$("workspace"); select.replaceChildren(...catalog.map(w=>option(w.name,w.name)));
+  if(preferred&&catalog.some(w=>w.name===preferred))select.value=preferred;
+  await showWorkspace();
+}
+async function showWorkspace() {
+  const w=currentWorkspace();
+  $("revision").replaceChildren(); $("references").replaceChildren(); $("outputs").replaceChildren(); $("notes").textContent="";
+  if(!w)return;
+  for(const c of w.choices) $("revision").append(option(c.path,c.kind==="proposal"?"Current proposal":(c.baseline_pointer?"Baseline pointer · ":"Revision · ")+c.path.split("/")[2].slice(0,12)));
+  for(const p of w.images) {
+    const figure=document.createElement("figure"), img=document.createElement("img"), cap=document.createElement("figcaption");
+    img.loading="lazy"; img.alt=p; img.src=query("/api/image",{workspace:w.name,path:p}); cap.textContent=p; figure.append(img,cap); $("references").append(figure);
+  }
+  if(!w.images.length)$("references").textContent="No supported image references.";
+  for(const p of (w.outputs||[])) {
+    const a=document.createElement("a"); a.href=query("/api/artifact",{workspace:w.name,path:p}); a.textContent=p; a.download=""; $("outputs").append(a);
+  }
+  if(!w.outputs?.length)$("outputs").textContent="No generated outputs.";
+  if(w.has_notes)$("notes").textContent=(await api(query("/api/notes",{workspace:w.name}))).text;
+}
+async function openCurrent(blank=false) {
+  const w=currentWorkspace(); if(!w||!discard())return;
+  if(!blank&&!$("revision").value){say("No IR yet. Create a new sketch.",true);return;}
+  const params={workspace:w.name}; if(!blank)params.path=$("revision").value;
+  const result=await api(query("/api/load",params)); setDraft(result.ir,result);
+}
+function fit() {
+  const points=[];
+  for(const e of draft?.entities||[]) {
+    if(e.type==="line")points.push(e.start,e.end);
+    else if(e.type==="circle"||e.type==="arc") {
+      const r=e.type==="circle"?e.radius:Math.hypot(e.start[0]-e.center[0],e.start[1]-e.center[1]);
+      points.push([e.center[0]-r,e.center[1]-r],[e.center[0]+r,e.center[1]+r]);
+    }
+  }
+  if(!points.length){$("canvas").setAttribute("viewBox","-20 -20 40 40");draw();return;}
+  const xs=points.map(p=>p[0]), ys=points.map(p=>-p[1]);
+  const minx=Math.min(...xs), maxx=Math.max(...xs), miny=Math.min(...ys), maxy=Math.max(...ys);
+  const w=Math.max(maxx-minx,1), h=Math.max(maxy-miny,1), pad=Math.max(w,h)*.18;
+  $("canvas").setAttribute("viewBox",[minx-pad,miny-pad,w+2*pad,h+2*pad].join(" "));
+  draw();
+}
+function shape(e,cls) {
+  let el;
+  if(e.type==="line")el=svg("line",{x1:e.start[0],y1:-e.start[1],x2:e.end[0],y2:-e.end[1]});
+  else if(e.type==="circle")el=svg("circle",{cx:e.center[0],cy:-e.center[1],r:e.radius});
+  else if(e.type==="arc"){
+    const [x,y]=e.start,[u,v]=e.end,[cx,cy]=e.center;
+    const r=Math.hypot(x-cx,y-cy), sweep=(Math.atan2(v-cy,u-cx)-Math.atan2(y-cy,x-cx)+2*Math.PI)%(2*Math.PI);
+    el=svg("path",{d:"M "+x+" "+(-y)+" A "+r+" "+r+" 0 "+(sweep>Math.PI?1:0)+" 0 "+u+" "+(-v)});
+  }else return null;
+  el.setAttribute("class",cls); return el;
+}
+function draw() {
+  const canvas=$("canvas"); canvas.replaceChildren();
+  const box=canvas.viewBox.baseVal;
+  canvas.append(svg("line",{x1:box.x,y1:0,x2:box.x+box.width,y2:0,class:"axis"}),svg("line",{x1:0,y1:box.y,x2:0,y2:box.y+box.height,class:"axis"}));
+  for(const e of draft?.entities||[]) {
+    const el=shape(e,"entity-shape"+(e.id===selected?" selected":"")); if(!el)continue;
+    el.addEventListener("pointerdown",event=>{event.stopPropagation();if(busy)return;selected=e.id;refreshInspector();draw();});canvas.append(el);
+  }
+  for(const e of solved||[]) { const el=shape(e,"solved");if(el)canvas.append(el); }
+  const e=active(); if(!e)return;
+  const radius=Math.max(box.width,box.height)*.009;
+  for(const port of ["start","end","center"])if(e[port]){
+    const h=svg("circle",{cx:e[port][0],cy:-e[port][1],r:radius,class:"handle","data-port":port});
+    h.addEventListener("pointerdown",event=>{event.stopPropagation();if(busy)return;drag={entity:e.id,port,pointer:event.pointerId};canvas.setPointerCapture(event.pointerId);});canvas.append(h);
+  }
+}
+function pointer(event) {
+  const ctm=$("canvas").getScreenCTM(); if(!ctm)return null;
+  const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(ctm.inverse());
+  return [Number(p.x.toFixed(5)),Number((-p.y).toFixed(5))];
+}
+$("canvas").addEventListener("pointermove",event=>{
+  if(!drag||event.pointerId!==drag.pointer)return;
+  const e=draft.entities.find(e=>e.id===drag.entity), p=pointer(event);if(!e||!p)return;
+  if(p.some(v=>!Number.isFinite(v)||Math.abs(v)>1000000))return;
+  if(drag.port==="center"&&e.type==="arc"){
+    const delta=p.map((v,i)=>v-e.center[i]);for(const k of ["start","end"])e[k]=e[k].map((v,i)=>v+delta[i]);
+  }
+  e[drag.port]=p;updateDraft();refreshFields();draw();
+});
+for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("canvas").addEventListener(ev,()=>{drag=null;});
+function refreshFields() {
+  const fields=$("fields"); fields.replaceChildren(); const e=active(); if(!e)return;
+  for(const k of ["start","end","center","radius","confidence"])if(k in e){
+    const row=document.createElement("div");row.className="field-row"; const values=Array.isArray(e[k])?e[k]:[e[k]];
+    values.forEach((v,i)=>{
+      const label=document.createElement("label");label.textContent=k+(values.length===2?(i===0?" X":" Y"):"");
+      const input=document.createElement("input");input.type="number";input.step="any";input.value=v;
+      input.addEventListener("change",()=>{
+        const n=input.valueAsNumber;if(!Number.isFinite(n)){input.value=v;return;}
+        if(values.length===2)e[k][i]=n;else e[k]=n;
+        updateDraft();draw();
+      });label.append(input);row.append(label);
+    });fields.append(row);
+  }
+}
+function refreshInspector() {
+  $("entity").replaceChildren(...(draft?.entities||[]).map(e=>option(e.id,e.id+" · "+e.type)));
+  if(selected)$("entity").value=selected;
+  refreshFields();
+  const refs=[];
+  for(const e of draft?.entities||[]){
+    refs.push([e.id,e.id+" (whole entity)"]);
+    for(const p of ["start","end","center"])if(e[p])refs.push([e.id+":"+p,e.id+" · "+p]);
+  }
+  for(const k of ["refa","refb"]){const s=$(k),old=s.value;s.replaceChildren(...refs.map(([v,t])=>option(v,t)));if(refs.some(x=>x[0]===old))s.value=old;}
+  $("constraints").replaceChildren();
+  for(const c of draft?.constraints||[]){
+    const row=document.createElement("div");row.className="constraint";const name=document.createElement("span");
+    name.textContent=c.type+" · "+c.refs.map(r=>r.entity+(r.port?":"+r.port:"")).join(", ")+(c.value?" = "+c.value:"");
+    const b=document.createElement("button");b.textContent="×";b.setAttribute("aria-label","Remove "+c.id);
+    b.addEventListener("click",()=>{draft.constraints=draft.constraints.filter(x=>x.id!==c.id);updateDraft();refreshInspector();draw();});row.append(name,b);$("constraints").append(row);
+  }
+  buttons();
+}
+function addEntity(type){
+  if(!draft)return; const b=$("canvas").viewBox.baseVal,x=b.x+b.width*.5,y=-(b.y+b.height*.5),r=Math.max(1,Math.min(b.width,b.height)*.12);
+  const e={id:id(type),type,confidence:1,source:emptySource};
+  if(type==="line"){e.start=[x-r,y];e.end=[x+r,y];}
+  else if(type==="circle"){e.center=[x,y];e.radius=r;}
+  else{e.center=[x,y];e.start=[x+r,y];e.end=[x,y+r];}
+  draft.entities.push(e);selected=e.id;updateDraft();refreshInspector();fit();
+}
+function ref(value){const [entity,port]=value.split(":");return port?{entity,port}:{entity};}
+function addConstraint(){
+  const type=$("ctype").value,a=$("refa").value,b=$("refb").value;
+  if(!a){say("Create an entity first.",true);return;}
+  const refs=[ref(a)];if(!["horizontal","vertical"].includes(type)){if(!b||a===b){say("Select two distinct references.",true);return;}refs.push(ref(b));}
+  const c={id:id("constraint"),type,refs,confidence:1,source:emptySource};
+  if(type==="distance"){const n=$("distance").valueAsNumber;if(!Number.isFinite(n)||n<=0){say("Enter a positive distance.",true);return;}c.value=n;}
+  if(type==="tangent")c.mode=$("mode").value;
+  draft.constraints.push(c);updateDraft();refreshInspector();draw();
+}
+function plausible(ir){
+  if(!ir||ir.schema_version!==1||!["mm","unitless"].includes(ir.units)||!Array.isArray(ir.entities)||!Array.isArray(ir.constraints)||!Array.isArray(ir.unresolved)||ir.entities.length>32||ir.constraints.length>96)throw Error("Expected a Geometry IR v1 draft.");
+  const point=p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=1000000);
+  for(const e of ir.entities){
+    if(!e||typeof e.id!=="string"||!["line","circle","arc"].includes(e.type))throw Error("Unsupported entity.");
+    if(e.type==="line"&&(!point(e.start)||!point(e.end))||e.type==="circle"&&(!point(e.center)||!Number.isFinite(e.radius)||e.radius<=0)||e.type==="arc"&&(!point(e.center)||!point(e.start)||!point(e.end)))throw Error("Malformed geometry coordinates.");
+  }
+  for(const c of ir.constraints)if(!c||typeof c.id!=="string"||!Array.isArray(c.refs)||!c.refs.every(r=>r&&typeof r.entity==="string"))throw Error("Malformed constraint.");
+  return ir;
+}
+function request(){return {...loaded,ir:draft,note:$("note").value};}
+function showResult(r){solved=r.solved_geometry||null;$("validation").textContent=JSON.stringify({status:r.status,dof:r.dof,errors:r.errors,conflicts:r.conflicts,redundant_constraints:r.redundant_constraints,backend:r.backend},null,2);draw();}
+$("workspace").addEventListener("change",()=>task(showWorkspace));
+$("open").addEventListener("click",()=>task(()=>openCurrent(false)));
+$("new").addEventListener("click",()=>task(()=>openCurrent(true)));
+for(const type of ["line","circle","arc"])$(type).addEventListener("click",()=>addEntity(type));
+$("fit").addEventListener("click",fit);
+$("entity").addEventListener("change",()=>{selected=$("entity").value;refreshFields();draw();});
+$("units").addEventListener("change",()=>{draft.units=$("units").value;updateDraft("Units changed. Supply actual dimensional evidence before metric use.");});
+$("remove").addEventListener("click",()=>{if(!active())return;draft.entities=draft.entities.filter(e=>e.id!==selected);draft.constraints=draft.constraints.filter(c=>!c.refs.some(r=>r.entity===selected));selected=draft.entities[0]?.id||null;updateDraft();refreshInspector();draw();});
+$("addconstraint").addEventListener("click",addConstraint);
+$("apply").addEventListener("click",()=>{try{draft=plausible(JSON.parse($("raw").value));selected=draft.entities[0]?.id||null;$("units").value=draft.units;updateDraft();refreshInspector();fit();}catch(e){say(e.message,true);}});
+$("import").addEventListener("change",()=>task(async()=>{const file=$("import").files[0];if(!file||!discard())return;if(file.size>256000)throw Error("IR too large.");setDraft(plausible(JSON.parse(await file.text())),null);}));
+$("download").addEventListener("click",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)+"\n"],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="geometry.draft.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$("check").addEventListener("click",()=>task(async()=>{const r=await api("/api/check",request());showResult(r.validation);say("Verification: "+r.validation.status+". This is not acceptance.");}));
+$("save").addEventListener("click",()=>task(async()=>{const r=await api("/api/save",request());setDraft(r.loaded.ir,r.loaded);showResult(r.validation);await refreshCatalog(r.loaded.workspace);$("revision").value="geometry.ir.json";say("Saved source proposal and edit evidence. Review git diff, then commit both files.");}));
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
+buttons();draw();
+if(online)task(async()=>{try{await refreshCatalog();$("connection").textContent="Local workbench";say("Select a workspace and open an existing proposal, or create a new sketch.");}catch(e){$("connection").textContent="Offline / static";say("Repository service unavailable. Import and download an IR draft instead.",true);}});
+else{$("connection").textContent="Offline / file";say("Direct file mode: import an IR JSON, edit and download a draft. Start the local service for workspace discovery and saving.");}

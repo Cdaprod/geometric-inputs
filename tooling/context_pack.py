@@ -27,6 +27,8 @@ def build(root,name):
     return {"schema_version":1,"workspace":name,"context_sha256":context_hash(sources),
             "sources":sources,"journals":notes,
             "references":[x for x in sources if Path(x["path"]).suffix.lower() in (".png",".jpg",".jpeg",".webp",".svg",".tif",".tiff") or x["path"].endswith(".ink.json")],
+            "cad_sources":[x for x in sources if Path(x["path"]).suffix.lower() in (".step",".stp")],
+            "step_inspection_manifests":[x for p,x in outputs.items() if p.startswith("output/step/") and p.endswith("/manifest.json")],
             "existing_proposal":next((s for s in sources if s["path"]=="geometry.ir.json"),None),
             "accepted_pointer":outputs.get("output/accepted.json"),
             "candidate_manifests":[x for p,x in outputs.items() if p.startswith("output/revisions/") and p.endswith("/manifest.json") and len(p.split("/"))==4],

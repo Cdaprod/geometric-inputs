@@ -358,7 +358,7 @@ def verify(raw, solved_geometry):
         if e["type"] in exact_curves.TYPES:
             movable={"center","major_axis"} if e["type"]=="ellipse" else {"control_points"}
             if e["id"] not in active:movable=set()
-            if any(e[k]!=old[k] for k in e if k not in movable) or (e["type"]=="spline" and len(e["control_points"])!=len(old["control_points"])):
+            if any(e.get(k)!=old.get(k) for k in set(e)|set(old) if k not in movable) or (e["type"]=="spline" and len(e["control_points"])!=len(old["control_points"])):
                 problems.append(Issue(Code.NO_VERIFIED_SOLUTION,"solver changed fixed curve parameters",e["id"]))
         if e["type"]=="arc":
             r0,r1 = (_norm(_point(e,p)-_point(e,"center")) for p in ("start","end"))

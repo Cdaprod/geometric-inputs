@@ -118,7 +118,7 @@ class DXFTests(unittest.TestCase):
         self.assertTrue(meta["reconstructed_fit_splines"])
     def test_closed_spline_candidate(self):
         d=ezdxf.new("R2010",units=4)
-        d.modelspace().add_closed_spline([(0,0),(10,0),(10,10),(0,10)],degree=2)
+        d.modelspace().add_spline().set_closed([(0,0),(10,0),(10,10),(0,10)],degree=2)
         self.save(d)
         dest,meta=self.result()
         self.assertTrue(meta["draft_available"],meta)

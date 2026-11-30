@@ -95,7 +95,12 @@ class Workbench:
                                         "baseline_pointer": rev is not None and rev == accepted and not SKETCH_DRAFT.fullmatch(path)})
                 images = [s["path"] for s in item["inputs"]
                           if Path(s["path"]).suffix.lower() in IMAGE_TYPES and s["size_bytes"] <= MAX_IMAGE]
-                result.append({"name": name, "context_sha256": context_hash(item["inputs"]),
+                from tooling.catalog import step_inspections
+                sources = {s["path"]: s for s in item["inputs"]}
+                outputs = {s["path"]: s for s in item["outputs"]}
+                result.append({"name": name,
+                               "cad_sources": [s for s in sources.values() if Path(s["path"]).suffix.lower() in (".step", ".stp")],
+                               "step_inspections": step_inspections(self.folder(name), sources, outputs), "context_sha256": context_hash(item["inputs"]),
                                "proposal_sha256": known.get("geometry.ir.json", {}).get("sha256"),
                                "choices": choices, "images": images,
                                "has_notes": "input.md" in known,
@@ -244,6 +249,19 @@ class Workbench:
             if not media:
                 raise ValueError("unsupported preview format")
             return read_small(self.folder(name) / path, MAX_IMAGE), media
+
+    def step_asset(self, name, path, preview=False):
+        with self.lock:
+            item = self.item(name)
+            records = item["outputs"] if preview else item["inputs"]
+            if not any(s["path"] == path for s in records):
+                raise ValueError("unknown STEP asset")
+            if preview:
+                if not re.fullmatch(r"output/step/[0-9a-f]{64}/step\.preview\.svg",path):
+                    raise ValueError("not a STEP preview")
+            elif Path(path).suffix.lower() not in (".step",".stp"):
+                raise ValueError("not a STEP source")
+            return read_small(self.folder(name)/path, 25_000_000)
 
     def artifact(self, name, path):
         with self.lock:
@@ -415,6 +433,10 @@ def handler_for(workbench, host, port):
                 elif url.path == "/api/image":
                     data, media = workbench.image(get("workspace"), get("path"))
                     self.send(200, data, media)
+                elif url.path == "/api/step-source":
+                    self.send(200, workbench.step_asset(get("workspace"), get("path")), "application/octet-stream", attachment=True)
+                elif url.path == "/api/step-preview":
+                    self.send(200, workbench.step_asset(get("workspace"), get("path"), True), "image/svg+xml")
                 elif url.path == "/api/artifact":
                     self.send(200, workbench.artifact(get("workspace"), get("path")), "application/octet-stream", attachment=True)
                 else:

@@ -38,6 +38,29 @@ def inline(folder, record, as_json=False):
         return None
 
 
+def step_inspections(folder, sources, outputs):
+    active = {s["sha256"] for s in sources.values() if Path(s["path"]).suffix.lower() in (".step", ".stp")}
+    result = []
+    for path, record in outputs.items():
+        if not re.fullmatch(r"output/step/[0-9a-f]{64}/manifest\.json", path):
+            continue
+        manifest = inline(folder, record, True)
+        if not manifest or manifest.get("identity", {}).get("source_sha256") not in active:
+            continue
+        prefix = path.rsplit("/", 1)[0]
+        files = manifest.get("files", {})
+        if set(files) != {"metadata.json", "step.preview.svg"}:
+            continue
+        if any(outputs.get(prefix+"/"+n, {}).get("sha256") != h for n,h in files.items()):
+            continue
+        metadata = inline(folder, outputs[prefix+"/metadata.json"], True)
+        if metadata and metadata.get("status") == "imported":
+            result.append({"source_sha256": manifest["identity"]["source_sha256"],
+                           "manifest": path, "preview": prefix+"/step.preview.svg",
+                           "metadata": metadata})
+    return result
+
+
 def build(root):
     inventory = discover(root)
     workspaces = []
@@ -58,14 +81,17 @@ def build(root):
                             "kind": "proposal" if rev is None else "sketch" if SKETCH_DRAFT.fullmatch(path) else "revision",
                             "baseline_pointer": rev is not None and rev == accepted and not SKETCH_DRAFT.fullmatch(path),
                             "draft": inline(folder, record, True)})
+        inspections = step_inspections(folder, sources, outputs)
         workspaces.append({"name": name,
+                           "cad_sources": [s for s in sources.values() if Path(s["path"]).suffix.lower() in (".step", ".stp")],
+                           "step_inspections": inspections,
                            "inputs": item["inputs"], "artifacts": item["outputs"],
                            "choices": choices,
                            "images": [p for p in sources if Path(p).suffix.lower() in IMAGE_SUFFIXES],
                            "outputs": list(outputs),
                            "notes": inline(folder, sources.get("input.md")),
                            "has_notes": "input.md" in sources,
-                           "previews": [p for p in outputs if p.endswith("/geometry.preview.svg") or p.endswith("/interpretation.svg")]})
+                           "previews": [p for p in outputs if p.endswith("/geometry.preview.svg") or p.endswith("/interpretation.svg")] + [x["preview"] for x in inspections]})
     return {"schema_version": 1,
             "inventory_sha256": hashlib.sha256(encode(inventory).encode()).hexdigest(),
             "workspaces": workspaces}

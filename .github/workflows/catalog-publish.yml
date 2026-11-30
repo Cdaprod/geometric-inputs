@@ -19,10 +19,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_catalog.py -v
-      - run: python -m pip install -r templates/operations/reference-constraints/requirements.txt -r templates/operations/geometry-ir/requirements.txt
+      - run: python -m pip install -r templates/operations/reference-constraints/requirements.txt -r templates/operations/geometry-ir/requirements.txt -r templates/operations/planar-profile/requirements.txt
       - run: python -m unittest discover -s tests -p test_ink.py -v
       - run: python -m unittest discover -s tests -p test_reconcile.py -v
-      - run: python -m tooling.reconcile --allow-blocked
+      - run: python -m unittest discover -s tests -p test_cad_realize.py -v
+      - run: python -m tooling.reconcile --allow-blocked > "$RUNNER_TEMP/reconciliation.json"
+      - run: python -m tooling.cad_realize --report "$RUNNER_TEMP/reconciliation.json"
       - run: python -m tooling.catalog
       - run: python -m tooling.catalog --check
       - name: Publish generated candidates and catalog only

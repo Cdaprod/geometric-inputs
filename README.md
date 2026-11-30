@@ -118,3 +118,9 @@ Append requests or corrections to `input.md` and add images directly to `inputs/
 ## Geometry IR
 
 The optional [Geometry IR v1](docs/design/geometry-ir.md) is a typed planar proposal and verification contract. See [operation instructions](templates/operations/geometry-ir/README.md). Input images and notes do not require an IR; no model inference or CAD export runs automatically. Stale and unresolved geometry proposals block the candidate without overwriting earlier output. Verified geometry revisions include a fitted `geometry.preview.svg` alongside the IR and validation record.
+
+## Verified metric CAD realization
+
+Verified, resolved millimeter IR can be exported as analytic planar DXF and STEP edge geometry (not a face, solid or printable mesh). The main publisher runs the CAD realization after reconciliation. Both formats are independently reimported and compared to the solved analytic curves, and immutable export manifests record the revision, dependency versions and hashes. Unknown-scale ink drafts never enter this operation. To run locally, install the planar-profile operation dependencies as well, then run `python -m tooling.reconcile --allow-blocked > /tmp/reconciliation.json` followed by `python -m tooling.cad_realize --report /tmp/reconciliation.json`. Existing exports are verified and reused rather than rewritten; STEP/DXF header bytes can vary across independent initial exports.
+
+`python -m tooling.context_pack NAME` produces a provider-neutral context document with source identities, journal text, reference paths and candidate/acceptance pointers. It is not an inference request; no LLM provider or secret is configured.

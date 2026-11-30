@@ -91,7 +91,7 @@ def svg(paths,omitted):
     return "\n".join(lines)
 
 def expanded(model):
-    """Bounded expansion; only uniform XY scale/rotation/translation, no xrefs."""
+    """Bounded planar block expansion, using native virtual-entity transformations."""
     count=0
     def walk(e, chain, inherited, depth):
         nonlocal count
@@ -105,7 +105,7 @@ def expanded(model):
         block=e.block()
         sx,sy,sz=e.dxf.xscale,e.dxf.yscale,e.dxf.zscale
         if (block is None or name in chain or block.block.is_xref or block.block.is_xref_overlay or
-            not math.isclose(abs(sx),abs(sy),rel_tol=1e-10) or sx<=0 or sy<=0 or sz<=0 or
+            not all(math.isfinite(s) and 1e-9<=abs(s)<=1e6 for s in (sx,sy,sz)) or
             tuple(e.dxf.extrusion)!=(0.,0.,1.) or e.mcount!=1):
             yield e,chain,layer,"unsupported block transform, array, recursion or xref"
             return
@@ -238,7 +238,7 @@ def inspect(source,out,context):
               "unsupported":unsupported,"draft_available":available,"profile_topology":topology,"native_curves":native_curves,
               "limitations":["World XY model space only; layers are inventoried, not filtered",
                              "Closed flags do not prove valid nonintersecting profiles",
-                             "Uniform planar block expansion only; no paper-space import, inferred constraints or solid reconstruction",
+                             "Planar block transforms with representable native curves only; no paper-space import, inferred constraints or solid reconstruction",
                              "Spline and ellipse previews are sampled; original native curves remain in source"]}
     (out/"metadata.json").write_bytes(encode(metadata))
     (out/"dxf.preview.svg").write_text(svg(paths,len(unsupported)),encoding="utf-8")

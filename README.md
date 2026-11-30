@@ -140,3 +140,13 @@ DXF inspection also expands bounded uniform planar block references, records lay
 Exact ellipse and open clamped rational spline definitions can now be directly edited in IR (advanced JSON for spline parameters), visualized with sampled curves and exported as native DXF/STEP. The constraint solver does not move these direct curves; its DOF excludes them. Unsupported spline variants remain native sources. See the DXF reference contract for scope.
 
 In an imported DXF draft, the Inspector's DXF layers and dimensions panel supports view-only layer visibility, explicit exclusion of hidden construction layers from a new proposal, and confirmation of matched measured distance annotations as driving constraints. Metric analytic profiles receive separate `dimensioned.svg` and `dimensioned.dxf` measured-extents drawings. Direct curves have editable ellipse fields and spline JSON parameters; the current constraint solver intentionally excludes them.
+
+## Explicit solid feature operations
+
+The optional `inputs/NAME/feature.json` describes a deliberate extrusion of a verified metric proposal. Example:
+
+```json
+{"schema_version":1,"type":"extrude","height_mm":5,"outer":["edge1","edge2","edge3","edge4"],"holes":[["hole"]]}
+```
+
+Use actual IR entity IDs. All non-construction curves must be assigned exactly once; construction curves are excluded explicitly via IR metadata. Adding the feature request changes the source context: reload or explicitly update the proposal against that evidence before verification. No height is guessed from a sketch. The operation checks analytic closure/intersections, wire and face validity, hole containment, area and volume, then round-trips the face and solid STEP. It publishes immutable candidates beneath the revision's features directory; no slicing, printing or automatic acceptance. Only planar line/circle/arc profiles with one outer boundary and nonnested holes are supported. Run locally via `python -m tooling.features --report /tmp/reconciliation.json` after reconciliation and installing CAD dependencies.

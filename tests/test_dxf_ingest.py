@@ -84,14 +84,18 @@ class DXFTests(unittest.TestCase):
         self.assertEqual(meta["entities"][0]["block_path"],["PARENT","SQUARE"])
         self.assertIn("20 mm",(dest/"dimensioned.svg").read_text())
         self.assertTrue(build(self.root)["workspaces"][0]["dxf_inspections"][0]["dimensioned"])
-    def test_nonuniform_block_not_silently_approximated(self):
+    def test_nonuniform_block_preserves_ellipse(self):
         d=ezdxf.new("R2010",units=4)
         b=d.blocks.new("C")
         b.add_circle((0,0),2)
         d.modelspace().add_blockref("C",(0,0),dxfattribs={"xscale":2})
         self.save(d)
-        _,meta=self.result()
-        self.assertFalse(meta["draft_available"])
+        dest,meta=self.result()
+        self.assertTrue(meta["draft_available"])
+        e=json.loads((dest/"geometry.draft.json").read_text())["entities"][0]
+        self.assertEqual(e["type"],"ellipse")
+        self.assertAlmostEqual(e["ratio"],.5)
+        self.assertAlmostEqual(__import__("math").hypot(*e["major_axis"]),4)
     def test_rational_spline_import(self):
         d=ezdxf.new("R2010",units=4)
         d.modelspace().add_rational_spline([(0,0),(5,8),(10,0)],[1,.7,1],degree=2,knots=[0,0,0,1,1,1])

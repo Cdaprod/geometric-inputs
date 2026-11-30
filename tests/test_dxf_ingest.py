@@ -106,6 +106,35 @@ class DXFTests(unittest.TestCase):
         self.assertEqual(e["type"],"spline")
         self.assertEqual(e["weights"],[1,.7,1])
         self.assertEqual(e["knots"],[0,0,0,1,1,1])
+    def test_fit_only_candidate_requires_confirmation(self):
+        d=ezdxf.new("R2010",units=4)
+        d.modelspace().add_spline([(0,0),(3,5),(7,4),(10,0)])
+        self.save(d)
+        dest,meta=self.result()
+        self.assertTrue(meta["draft_available"])
+        ir=json.loads((dest/"geometry.draft.json").read_text())
+        self.assertEqual(ir["entities"][0]["confidence"],.5)
+        self.assertEqual(validate(ir).status,"unresolved")
+        self.assertTrue(meta["reconstructed_fit_splines"])
+    def test_closed_spline_candidate(self):
+        d=ezdxf.new("R2010",units=4)
+        d.modelspace().add_closed_spline([(0,0),(10,0),(10,10),(0,10)],degree=2)
+        self.save(d)
+        dest,meta=self.result()
+        self.assertTrue(meta["draft_available"],meta)
+        ir=json.loads((dest/"geometry.draft.json").read_text())
+        from tooling.exact_curves import evaluate
+        import math
+        self.assertLess(math.dist(evaluate(ir["entities"][0],0),evaluate(ir["entities"][0],1)),1e-6)
+    def test_mirrored_block_line(self):
+        d=ezdxf.new("R2010",units=4)
+        b=d.blocks.new("M");b.add_line((1,2),(3,4))
+        d.modelspace().add_blockref("M",(10,0),dxfattribs={"xscale":-1})
+        self.save(d)
+        dest,meta=self.result()
+        self.assertTrue(meta["draft_available"])
+        e=json.loads((dest/"geometry.draft.json").read_text())["entities"][0]
+        self.assertEqual(e["start"],[9,2]);self.assertEqual(e["end"],[7,4])
     def test_dimension_mapping_and_native_drawing(self):
         d=ezdxf.new("R2010",units=4)
         m=d.modelspace();m.add_line((0,0),(10,0))

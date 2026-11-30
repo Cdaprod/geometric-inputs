@@ -36,3 +36,10 @@
 - [x] Layer visibility/exclusion and user-confirmed distance mapping; measured-extents SVG/DXF.
 - [ ] Extend nonlinear constraint solver and profile topology to direct curves; add periodic and fit-only splines after conformance tests.
 - [ ] Persistent layer semantics, nonuniform and mirrored blocks, angular/radial dimension semantics, face/nesting construction.
+
+## Advanced geometry
+
+- [x] Source-bound radius and unsigned line-angle dimensions, direct curve endpoint solving, layer and construction fields.
+- [x] Planar block transformations supported by native expansion; fit-only candidate reconstruction and bounded closed spline normalization.
+- [x] Explicit verified planar extrusion operation with holes; no implicit depth or print execution.
+- [ ] General tangency/curvature constraints on splines and ellipses, arbitrary nested shear/3D transforms, full periodic parameter semantics, topology of direct curves, multi-feature Boolean trees.

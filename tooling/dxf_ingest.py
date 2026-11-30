@@ -136,7 +136,7 @@ def inspect(source,out,context):
     factor=scale if scale is not None else 1.
     entities=[]; paths=[]; records=[]; unsupported=[]; closed=[]; dims=[]
     count=0
-    native_curves=[]
+    native_curves=[]; reconstructed=[]
     for e,chain,layer,block_error in expanded(model):
         t=e.dxftype(); handle=str(e.dxf.handle) if e.dxf.handle else "virtual-"+str(len(records)+1)
         record={"handle":handle,"type":t,"layer":layer,"block_path":chain,"ir_ids":[]}
@@ -171,6 +171,7 @@ def inspect(source,out,context):
                 native_curves.append({"handle":handle,"layer":layer,"type":t,"parameters":native})
                 try:
                     parts=[exact_curves.from_dxf(e,factor,point)]
+                    if t=="SPLINE" and not len(e.control_points):reconstructed.append(handle)
                 except ValueError:
                     p=make_path(e)
                     raw=[]
@@ -204,7 +205,7 @@ def inspect(source,out,context):
                 raise ValueError("geometry limit")
             for i,p in enumerate(parts):
                 eid=f"dxf{len(entities)+1}"
-                entities.append({**p,"id":eid,"source":context["source_sha256"],"confidence":1,"layer":layer})
+                entities.append({**p,"id":eid,"source":context["source_sha256"],"confidence":.5 if handle in reconstructed else 1,"layer":layer})
                 record["ir_ids"].append(eid)
             paths.extend(local);count+=n
         except (ValueError,TypeError,ArithmeticError,AttributeError,NotImplementedError) as exc:
@@ -223,6 +224,7 @@ def inspect(source,out,context):
     # A draft may omit annotations only, never unsupported geometry.
     blockers=[x for x in unsupported if x["reason"]!="annotation_not_geometry"]
     unresolved=[] if scale is not None else [{"quantity":"DXF physical units","source":context["source_sha256"],"confidence":0}]
+    unresolved.extend({"quantity":"Confirm reconstructed fit-only spline "+h,"source":context["source_sha256"],"confidence":0} for h in reconstructed)
     draft={"schema_version":1,"units":"mm" if scale is not None else "unitless",
            "context_sha256":context["context_sha256"],"entities":entities,"constraints":[],"unresolved":unresolved}
     parsed,issues=parse(draft)
@@ -235,7 +237,7 @@ def inspect(source,out,context):
                          "off":l.is_off(),"frozen":l.is_frozen()} for l in doc.layers],
               "blocks":[{"name":b.name,"entity_count":len(b)} for b in doc.blocks],
               "entities":records,"dimensions":dims,"explicit_closed_entities":closed,
-              "unsupported":unsupported,"draft_available":available,"profile_topology":topology,"native_curves":native_curves,
+              "unsupported":unsupported,"draft_available":available,"profile_topology":topology,"native_curves":native_curves,"reconstructed_fit_splines":reconstructed,
               "limitations":["World XY model space only; layers are inventoried, not filtered",
                              "Closed flags do not prove valid nonintersecting profiles",
                              "Planar block transforms with representable native curves only; no paper-space import, inferred constraints or solid reconstruction",

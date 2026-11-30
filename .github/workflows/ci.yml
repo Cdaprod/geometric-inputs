@@ -75,3 +75,19 @@ jobs:
         with:
           name: workbench-preview
           path: ${{ runner.temp }}/workbench-preview.jpg
+  static-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_catalog.py -v
+      - run: python -m tooling.catalog
+      - run: python -m tooling.catalog --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: static-catalog
+          path: |
+            inputs/catalog.json
+            inputs/catalog.js

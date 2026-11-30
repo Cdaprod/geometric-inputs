@@ -50,9 +50,14 @@ function setDraft(ir,origin) {
   refreshInspector(); fit(); buttons();
   say(origin?.stale?"Historical evidence is stale. View or export only; re-interpret before saving.":origin?"Edit the sketch or create entities. Save requires a correction note.":"Offline draft: edit and download; no repository write access.");
 }
+function staticPath(name,path) { return [name,...path.split("/")].map(encodeURIComponent).join("/"); }
+function blankDraft() { return {schema_version:1,units:"unitless",context_sha256:emptySource,entities:[],constraints:[],unresolved:[]}; }
 function currentWorkspace() { return catalog.find(w=>w.name===$("workspace").value); }
 async function refreshCatalog(preferred) {
   catalog=(await api("/api/catalog")).workspaces;
+  await populateCatalog(preferred);
+}
+async function populateCatalog(preferred) {
   const select=$("workspace"); select.replaceChildren(...catalog.map(w=>option(w.name,w.name)));
   if(preferred&&catalog.some(w=>w.name===preferred))select.value=preferred;
   await showWorkspace();
@@ -64,18 +69,26 @@ async function showWorkspace() {
   for(const c of w.choices) $("revision").append(option(c.path,c.kind==="proposal"?"Current proposal":(c.baseline_pointer?"Baseline pointer · ":"Revision · ")+c.path.split("/")[2].slice(0,12)));
   for(const p of w.images) {
     const figure=document.createElement("figure"), img=document.createElement("img"), cap=document.createElement("figcaption");
-    img.loading="lazy"; img.alt=p; img.src=query("/api/image",{workspace:w.name,path:p}); cap.textContent=p; figure.append(img,cap); $("references").append(figure);
+    img.loading="lazy"; img.alt=p; img.src=connected?query("/api/image",{workspace:w.name,path:p}):staticPath(w.name,p); cap.textContent=p; figure.append(img,cap); $("references").append(figure);
   }
   if(!w.images.length)$("references").textContent="No supported image references.";
   for(const p of (w.outputs||[])) {
-    const a=document.createElement("a"); a.href=query("/api/artifact",{workspace:w.name,path:p}); a.textContent=p; a.download=p.split("/").pop(); $("outputs").append(a);
+    const a=document.createElement("a"); a.href=connected?query("/api/artifact",{workspace:w.name,path:p}):staticPath(w.name,p); a.textContent=p; a.download=p.split("/").pop(); $("outputs").append(a);
   }
   if(!w.outputs?.length)$("outputs").textContent="No generated outputs.";
-  if(w.has_notes)$("notes").textContent=(await api(query("/api/notes",{workspace:w.name}))).text;
+  if(w.has_notes)$("notes").textContent=connected?(await api(query("/api/notes",{workspace:w.name}))).text:(w.notes??"Journal is not embedded; open the source file directly.");
+  if(!connected)for(const p of w.previews||[]){const img=document.createElement("img");img.src=staticPath(w.name,p);img.alt="Committed geometry preview";img.loading="lazy";$("outputs").append(img);}
 }
 async function openCurrent(blank=false) {
   const w=currentWorkspace(); if(!w||!discard())return;
   if(!blank&&!$("revision").value){say("No IR yet. Create a new sketch.",true);return;}
+  if(!connected){
+    const choice=w.choices.find(c=>c.path===$("revision").value);
+    if(!blank&&!choice?.draft)throw Error("This revision has no embedded draft; download the source file.");
+    setDraft(blank?blankDraft():plausible(choice.draft),null);
+    $("title").textContent=w.name+" · offline draft";
+    say("Static workspace: edit and download a draft. Repository writes and verification require the local service.");return;
+  }
   const params={workspace:w.name}; if(!blank)params.path=$("revision").value;
   const result=await api(query("/api/load",params)); setDraft(result.ir,result);
 }
@@ -240,5 +253,21 @@ $("check").addEventListener("click",()=>task(async()=>{const r=await api("/api/c
 $("save").addEventListener("click",()=>task(async()=>{const r=await api("/api/save",request());setDraft(r.loaded.ir,r.loaded);showResult(r.validation);await refreshCatalog(r.loaded.workspace);$("revision").value="geometry.ir.json";say("Saved source proposal and edit evidence. Review git diff, then commit both files.");}));
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
 buttons();draw();
-if(online)task(async()=>{try{await refreshCatalog();connected=true;$("connection").textContent="Local workbench";if(!catalog.length)$("create-tools").open=true;say("Select a workspace and open an existing proposal, or create a new sketch.");}catch(e){$("connection").textContent="Offline / static";$("offline-tools").open=true;say("Repository service unavailable. Import and download an IR draft instead.",true);}});
-else{$("connection").textContent="Offline / file";$("offline-tools").open=true;say("Direct file mode: import an IR JSON, edit and download a draft. Start the local service for workspace discovery and saving.");}
+async function staticMode(label) {
+  connected=false;
+  catalog=globalThis.GEOMETRIC_CATALOG?.workspaces||[];
+  await populateCatalog();
+  $("connection").textContent=label;
+  $("offline-tools").open=true;
+  if(!draft)setDraft(blankDraft(),null);
+  say(catalog.length?"Static catalog loaded. Browse workspaces or sketch immediately; export drafts to commit manually.":"Offline sketch ready. Start drawing or import an IR; repository saving requires the local service.");
+}
+if(online)task(async()=>{
+  try{
+    connected=true;await refreshCatalog();
+    $("connection").textContent="Local workbench";
+    if(!catalog.length)$("create-tools").open=true;
+    say("Select a workspace and open an existing proposal, or create a new sketch.");
+  }catch(e){await staticMode("Offline / static");}
+});
+else task(()=>staticMode("Offline / file"));

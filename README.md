@@ -76,6 +76,14 @@ inputs/CABLEGUIDE/
 
 The examples above are illustrative, not generated artifacts. All five initial input workspaces contain only their original design notes. Everything outside `output/` is an input; output files can also be used as inputs to future operations. Keep prior versions; use new filenames for new derivations. Commit outputs when useful; they are not ignored. No automatic geometry is generated from an image merely because it is committed.
 
+## Static repository catalog
+
+Every input push is scanned into a versioned inventory. The read-only CI job generates `inputs/catalog.json` (structured inventory, notes, references, output paths and bounded IR drafts) and its classic-script companion `inputs/catalog.js`. A separate main-only publisher commits only these two generated files when their content changes. Catalog identity hashes workspace content, not the Git commit itself, so publication is idempotent. No force pushes or source modifications.
+
+The index uses the local service when available; otherwise it consumes the committed catalog and enables an offline sketch immediately. Static IR is an editable, unverified draft, not accepted geometry. Static mode cannot write into the repository or solve constraints. Existing committed files can be browsed or downloaded. After a new catalog commit, pull/sync the repository to refresh local previews.
+
+Regenerate locally with `python -m tooling.catalog`. Use `--check` to check byte equality. The catalog contains only information already present in repository files; notes and small JSON drafts are copied into it so local file viewers do not need fetch access. Do not commit private data to this public repository.
+
 ## Discovery and CI
 
 Python 3.11+; no third-party packages needed for discovery.

@@ -34,3 +34,5 @@ Verified reconciliation revisions also contain `geometry.preview.svg` with a fit
 ## Start without references
 
 Expand Create workspace, enter an uppercase ASCII namespace and initial design notes, and create it. The service creates only input.md and opens an empty unitless sketch. Add entities if desired; saving a sketch creates source proposal and edit evidence. The journal's append action preserves existing bytes and checks source context before writing. An appended entry invalidates existing geometry context; stale geometry remains viewable and exportable, not silently rebased. Filesystem creation remains equally supported. Offline file mode also offers a blank sketch but cannot create repository directories.
+
+An actual screenshot of the running workbench can be regenerated using `python -m pip install playwright`, `python -m playwright install chromium`, and `python -m tooling.capture_workbench`. The script uses a temporary synthetic workspace; it never changes user inputs. Screenshot pixels depend on browser/font versions, unlike the reproducible SVG diagrams.

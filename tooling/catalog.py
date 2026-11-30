@@ -10,7 +10,7 @@ import re
 from tooling.inputs import ROOT, discover
 
 REVISION = re.compile(r"output/revisions/[0-9a-f]{64}/geometry\.ir\.json\Z")
-IMAGE_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
+IMAGE_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp", ".svg"}
 MAX_INLINE = 256_000
 MAX_CATALOG = 16_000_000
 
@@ -64,7 +64,7 @@ def build(root):
                            "outputs": list(outputs),
                            "notes": inline(folder, sources.get("input.md")),
                            "has_notes": "input.md" in sources,
-                           "previews": [p for p in outputs if p.endswith("/geometry.preview.svg")]})
+                           "previews": [p for p in outputs if p.endswith("/geometry.preview.svg") or p.endswith("/interpretation.svg")]})
     return {"schema_version": 1,
             "inventory_sha256": hashlib.sha256(encode(inventory).encode()).hexdigest(),
             "workspaces": workspaces}

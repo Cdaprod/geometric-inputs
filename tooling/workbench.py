@@ -19,7 +19,7 @@ from tooling.geometry_ir import (context_hash, evidence_errors, parse, validate,
 
 REVISION = re.compile(r"output/revisions/[0-9a-f]{64}/geometry\.ir\.json\Z")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-               ".webp": "image/webp"}
+               ".webp": "image/webp", ".svg": "image/svg+xml"}
 MAX_BODY = 512_000
 MAX_IMAGE = 24_000_000
 
@@ -192,6 +192,32 @@ class Workbench:
             return {"workspace": name, "saved": [f"inputs/{name}/input.md"],
                     "context_sha256": context_hash(self.item(name)["inputs"])}
 
+    def save_ink(self, request):
+        from tooling.ink import parse_ink, encode, svg_for
+        with self.lock:
+            name = request.get("workspace")
+            if not isinstance(name, str) or not NAME.fullmatch(name):
+                raise ValueError("invalid workspace name")
+            raw = encode(request["ink"])
+            d = parse_ink(raw)
+            folder = self.folder(name)
+            existing = {item["input"] for item in discover(self.root)}
+            if name not in existing:
+                self.create({"workspace": name, "note": request.get("initial_note")})
+            stem = "sketch-" + sha(raw)
+            sources = {s["path"] for s in self.item(name)["inputs"]}
+            saved = []
+            for filename, data in ((stem+".ink.json", raw), (stem+".svg", svg_for(d["strokes"]).encode())):
+                path = folder / filename
+                if filename in sources:
+                    if read_small(path, MAX_BODY) != data:
+                        raise Conflict("immutable sketch file differs")
+                else:
+                    with path.open("xb") as f:
+                        f.write(data)
+                saved.append(f"inputs/{name}/{filename}")
+            return {"saved": saved}
+
     def notes(self, name):
         with self.lock:
             item = self.item(name)
@@ -331,6 +357,7 @@ def handler_for(workbench, host, port):
     assets = {"": ("index.html", "text/html; charset=utf-8"),
               "index.html": ("index.html", "text/html; charset=utf-8"),
               "workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+              "ink.js": ("ink.js", "text/javascript; charset=utf-8"),
               "catalog.js": ("catalog.js", "text/javascript; charset=utf-8"),
               "workbench.css": ("workbench.css", "text/css; charset=utf-8")}
 
@@ -344,7 +371,10 @@ def handler_for(workbench, host, port):
                 self.send_header("Content-Disposition", "attachment")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+            if media == "image/svg+xml":
+                self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+            else:
+                self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(data)
 
@@ -398,6 +428,8 @@ def handler_for(workbench, host, port):
                     response = workbench.check(request)
                 elif self.path == "/api/save":
                     response = workbench.save(request)
+                elif self.path == "/api/ink":
+                    response = workbench.save_ink(request)
                 elif self.path == "/api/create":
                     response = workbench.create(request)
                 elif self.path == "/api/append-note":

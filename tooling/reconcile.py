@@ -10,6 +10,7 @@ import tempfile
 
 from tooling.inputs import ROOT, discover, file_hash
 from tooling.constraints import FORMATS, UNSUPPORTED, digest, extract, settings, gate
+from tooling import ink
 
 KEY = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -17,7 +18,8 @@ KEY = re.compile(r"[0-9a-f]{64}\Z")
 def pipeline(size):
     return {"schema_version": 1, "controls": settings(size),
             "reconciler_sha256": file_hash(Path(__file__)),
-            "discovery_sha256": file_hash(Path(__file__).with_name("inputs.py"))}
+            "discovery_sha256": file_hash(Path(__file__).with_name("inputs.py")),
+            "ink_sha256": file_hash(Path(ink.__file__))}
 
 
 def snapshot(item, size):
@@ -188,16 +190,36 @@ def reconcile(root, size=1024):
                 write_text_once(revision_dir / "geometry.preview.svg", preview)
                 files["geometry.preview.svg"] = file_hash(revision_dir / "geometry.preview.svg")
             record["geometry"] = {"status": geometry["status"], "canonical_hash": geometry["canonical_hash"], "files": files}
-        if controls or blocked or gates or geometry is not None:
+        interpretations = []
+        for source in item["inputs"]:
+            if not source["path"].endswith(".ink.json"):
+                continue
+            source_path = folder / source["path"]
+            if source["size_bytes"] > ink.MAX_BYTES:
+                raise ValueError("ink source too large")
+            raw = source_path.read_bytes()
+            if file_hash(source_path) != source["sha256"] or ink.hashlib.sha256(raw).hexdigest() != source["sha256"]:
+                raise ValueError("ink source changed during reconciliation")
+            candidate, preview = ink.interpret(raw)
+            dest = manifest.parent / "sketches" / source["sha256"]
+            write_once(dest / "interpretation.json", candidate)
+            write_text_once(dest / "interpretation.svg", preview)
+            interpretations.append({"source": source["path"], "source_sha256": source["sha256"],
+                                    "files": {p.relative_to(folder).as_posix(): file_hash(p)
+                                              for p in (dest/"interpretation.json",dest/"interpretation.svg")}})
+        if interpretations:
+            record["interpretations"] = interpretations
+        if controls or blocked or gates or geometry is not None or interpretations:
             write_once(manifest, record)
         status = ("blocked" if blocked or any(not g["pass"] for g in gates) else
-                  "awaiting_reference" if not controls and geometry is None else
+                  "awaiting_reference" if not controls and geometry is None and not interpretations else
                   "accepted" if prior and prior["revision"] == key else "candidate")
         report.append({"workspace": folder.name, "revision": key, "status": status,
                        "accepted_revision": prior["revision"] if prior else None,
                        "changes_from_accepted": changes(prior["snapshot"]["sources"] if prior else [], item["inputs"]),
                        "controls": controls, "blocked": blocked, "gates": gates,
                        **({"geometry": record["geometry"]} if geometry is not None else {}),
+                       **({"interpretations": interpretations} if interpretations else {}),
                        "manifest": manifest.relative_to(folder).as_posix() if manifest.exists() else None})
     return {"schema_version": 1, "workspaces": report}
 
@@ -206,11 +228,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--size", type=int, default=1024)
+    parser.add_argument("--allow-blocked", action="store_true", help="publish blocked diagnostic candidates without accepting them")
     args = parser.parse_args()
     try:
         report = reconcile(args.root, args.size)
         print(json.dumps(report, indent=2, sort_keys=True))
-        return 1 if any(w["status"] == "blocked" for w in report["workspaces"]) else 0
+        return 1 if not args.allow_blocked and any(w["status"] == "blocked" for w in report["workspaces"]) else 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"Reconciliation failed: {exc}", file=sys.stderr)
         return 2

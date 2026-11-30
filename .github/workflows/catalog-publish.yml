@@ -1,4 +1,4 @@
-name: Publish static catalog
+name: Publish generated candidates and static catalog
 on:
   push:
     branches: [main]
@@ -12,20 +12,28 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_catalog.py -v
+      - run: python -m pip install -r templates/operations/reference-constraints/requirements.txt -r templates/operations/geometry-ir/requirements.txt
+      - run: python -m unittest discover -s tests -p test_ink.py -v
+      - run: python -m unittest discover -s tests -p test_reconcile.py -v
+      - run: python -m tooling.reconcile --allow-blocked
       - run: python -m tooling.catalog
       - run: python -m tooling.catalog --check
-      - name: Publish generated catalog only
+      - name: Publish generated candidates and catalog only
         run: |
           git add -- inputs/catalog.json inputs/catalog.js
+          git add -- ':(glob)inputs/*/output/constraints/**' ':(glob)inputs/*/output/revisions/**' || {
+            # Git may reject an unmatched pathspec; stage existing generated files only.
+            git ls-files --others --exclude-standard -z -- ':(glob)inputs/*/output/constraints/**' ':(glob)inputs/*/output/revisions/**' | xargs -0 -r git add --
+          }
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: refresh static workspace catalog"
+          git commit -m "chore: publish reconciled candidates and catalog"
           git push origin HEAD:main

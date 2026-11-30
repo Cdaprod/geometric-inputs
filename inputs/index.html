@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="workbench.css">
 <script src="catalog.js" defer></script>
 <script src="workbench.js" defer></script>
+<script src="ink.js" defer></script>
 </head>
 <body>
 <header><div><span class="eyebrow">GEOMETRIC INPUTS</span><h1>Geometry workbench</h1><p>Reference → interpretation → editable proposal → checked revision</p></div><span id="connection" class="pill">Connecting…</span></header>
@@ -21,7 +22,7 @@
 <details id="offline-tools"><summary>Portable / offline draft</summary><label for="import">Open IR JSON</label><input id="import" type="file" accept=".json,application/json"><button id="offline-new">New offline sketch</button><button id="download">Download draft JSON</button><p class="muted">Offline files are drafts, not evidence-bound repository proposals.</p></details>
 </aside>
 <section class="stage panel">
-<div class="stage-head"><div><span class="eyebrow">PLANAR GEOMETRY</span><h2 id="title">No sketch loaded</h2></div><span id="dirty" class="pill">No draft</span></div>
+<details id="ink-tools" open><summary>Freehand input · draw with your finger</summary><div class="ink-controls"><label for="ink-target">Save into workspace (A–Z)</label><input id="ink-target" placeholder="CABLEGUIDE" autocapitalize="characters"><label for="ink-new-notes">Initial notes (new workspace only)</label><textarea id="ink-new-notes" rows="2" maxlength="16000"></textarea><label for="ink-note">Sketch note</label><textarea id="ink-note" rows="2" maxlength="4000" placeholder="What does this sketch show?"></textarea></div><svg id="ink-pad" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" aria-label="Freehand drawing surface"></svg><div class="toolbar"><button id="ink-undo">Undo stroke</button><button id="ink-clear">Clear</button><button id="ink-from-draft">Capture CAD draft</button><button id="ink-export">Export source ZIP</button><button id="ink-save" class="primary">Save source</button></div><p id="ink-status" role="status" class="muted">Draw freely. Unknown scale is preserved. Static mode exports files for committing; local service can save directly.</p></details><div class="stage-head"><div><span class="eyebrow">PLANAR GEOMETRY</span><h2 id="title">No sketch loaded</h2></div><span id="dirty" class="pill">No draft</span></div>
 <div class="toolbar"><button id="line">+ Line</button><button id="circle">+ Circle</button><button id="arc">+ Arc</button><button id="fit">Fit view</button><button id="use-solved">Use solved geometry</button><label>Units <select id="units"><option value="unitless">Unknown / unitless</option><option value="mm">Millimeters</option></select></label></div>
 <div class="canvas-wrap"><svg id="canvas" xmlns="http://www.w3.org/2000/svg" viewBox="-20 -20 40 40" aria-label="Editable planar sketch"></svg><div class="canvas-hint">Select a curve or drag a control point · Y up · dashed teal = solver candidate</div></div>
 <div class="status" id="status" role="status" aria-live="polite">Choose a workspace.</div>

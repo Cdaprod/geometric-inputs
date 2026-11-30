@@ -149,7 +149,7 @@ def reconcile(root, size=1024):
                               "reference_sha256": file_hash(folder / ref),
                               "generated_sha256": file_hash(folder / gen), **result})
         proposal = next((s for s in item["inputs"] if s["path"] == "geometry.ir.json"), None)
-        step_sources = [s for s in item["inputs"] if Path(s["path"]).suffix.lower() in (".step", ".stp")]
+        step_sources = [s for s in item["inputs"] if Path(s["path"]).suffix.lower() in (".step", ".stp", ".dxf")]
         geometry = None
         geometry_ir = None
         if proposal:

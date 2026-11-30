@@ -19,6 +19,8 @@ from tooling.geometry_ir import (context_hash, evidence_errors, parse, validate,
 
 REVISION = re.compile(r"output/revisions/[0-9a-f]{64}/geometry\.ir\.json\Z")
 SKETCH_DRAFT = re.compile(r"output/revisions/[0-9a-f]{64}/sketches/[0-9a-f]{64}/geometry\.draft\.json\Z")
+from tooling.catalog import DXF_DRAFT, dxf_inspections
+
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 MAX_BODY = 512_000
@@ -86,21 +88,23 @@ class Workbench:
                             accepted = key
                     except (ValueError, OSError):
                         pass
+                dxfs = dxf_inspections(self.folder(name), {s["path"]:s for s in item["inputs"]}, {s["path"]:s for s in item["outputs"]})
+                active_drafts = {x["draft"] for x in dxfs}
                 choices = []
                 for path, record in sorted(known.items()):
-                    if path == "geometry.ir.json" or REVISION.fullmatch(path) or SKETCH_DRAFT.fullmatch(path):
+                    if path == "geometry.ir.json" or REVISION.fullmatch(path) or SKETCH_DRAFT.fullmatch(path) or path in active_drafts:
                         rev = path.split("/")[2] if path != "geometry.ir.json" else None
                         choices.append({"path": path, "sha256": record["sha256"],
-                                        "kind": "proposal" if rev is None else "sketch" if SKETCH_DRAFT.fullmatch(path) else "revision",
-                                        "baseline_pointer": rev is not None and rev == accepted and not SKETCH_DRAFT.fullmatch(path)})
+                                        "kind": "proposal" if rev is None else "dxf" if DXF_DRAFT.fullmatch(path) else "sketch" if SKETCH_DRAFT.fullmatch(path) else "revision",
+                                        "baseline_pointer": rev is not None and rev == accepted and not SKETCH_DRAFT.fullmatch(path) and not DXF_DRAFT.fullmatch(path)})
                 images = [s["path"] for s in item["inputs"]
                           if Path(s["path"]).suffix.lower() in IMAGE_TYPES and s["size_bytes"] <= MAX_IMAGE]
                 from tooling.catalog import step_inspections
                 sources = {s["path"]: s for s in item["inputs"]}
                 outputs = {s["path"]: s for s in item["outputs"]}
                 result.append({"name": name,
-                               "cad_sources": [s for s in sources.values() if Path(s["path"]).suffix.lower() in (".step", ".stp")],
-                               "step_inspections": step_inspections(self.folder(name), sources, outputs), "context_sha256": context_hash(item["inputs"]),
+                               "cad_sources": [s for s in sources.values() if Path(s["path"]).suffix.lower() in (".step", ".stp", ".dxf")],
+                               "step_inspections": step_inspections(self.folder(name), sources, outputs), "dxf_inspections": dxfs, "context_sha256": context_hash(item["inputs"]),
                                "proposal_sha256": known.get("geometry.ir.json", {}).get("sha256"),
                                "choices": choices, "images": images,
                                "has_notes": "input.md" in known,
@@ -121,7 +125,7 @@ class Workbench:
                         "proposal_sha256": current, "context_sha256": context, "stale": False,
                         "ir": {"schema_version": 1, "units": "unitless", "context_sha256": context,
                                "entities": [], "constraints": [], "unresolved": []}}
-            if path not in known or not (path == "geometry.ir.json" or REVISION.fullmatch(path) or SKETCH_DRAFT.fullmatch(path)):
+            if path not in known or not (path == "geometry.ir.json" or REVISION.fullmatch(path) or SKETCH_DRAFT.fullmatch(path) or DXF_DRAFT.fullmatch(path)):
                 raise ValueError("not a selectable IR")
             raw = read_small(folder / path)
             if sha(raw) != known[path]["sha256"]:
@@ -142,6 +146,10 @@ class Workbench:
                         x.get("source_sha256") == path.split("/")[4] and x.get("files", {}).get(path) == sha(raw)
                         for x in manifest.get("interpretations", [])):
                     raise ValueError("sketch IR is not bound to its manifest")
+            if DXF_DRAFT.fullmatch(path):
+                active=dxf_inspections(folder,{s["path"]:s for s in sources},{s["path"]:s for s in item["outputs"]})
+                if not any(x["draft"]==path for x in active):
+                    raise ValueError("DXF draft is stale or fails manifest integrity")
             ir, issues = parse(raw)
             if issues:
                 raise ValueError("IR cannot be opened: " + issues[0].code.value)
@@ -257,9 +265,9 @@ class Workbench:
             if not any(s["path"] == path for s in records):
                 raise ValueError("unknown STEP asset")
             if preview:
-                if not re.fullmatch(r"output/step/[0-9a-f]{64}/step\.preview\.svg",path):
+                if not re.fullmatch(r"output/(?:step/[0-9a-f]{64}/step|dxf/[0-9a-f]{64}/dxf)\.preview\.svg",path):
                     raise ValueError("not a STEP preview")
-            elif Path(path).suffix.lower() not in (".step",".stp"):
+            elif Path(path).suffix.lower() not in (".step",".stp",".dxf"):
                 raise ValueError("not a STEP source")
             return read_small(self.folder(name)/path, 25_000_000)
 
@@ -315,7 +323,7 @@ class Workbench:
         parsed, issues = parse(draft)
         if issues:
             raise ValueError("IR rejected: " + ", ".join(i.code.value for i in issues))
-        if not any(v["edited"] or v["removed"] for v in changed.values()) and draft["units"] == base["units"] and not (loaded["path"] and SKETCH_DRAFT.fullmatch(loaded["path"])):
+        if not any(v["edited"] or v["removed"] for v in changed.values()) and draft["units"] == base["units"] and not (loaded["path"] and (SKETCH_DRAFT.fullmatch(loaded["path"]) or DXF_DRAFT.fullmatch(loaded["path"]))):
             raise ValueError("no geometric change to save")
         evidence = {"schema_version": 1, "kind": "human-workbench-edit", "workspace": name,
                     "parent": {"path": loaded["path"], "sha256": loaded["sha256"],

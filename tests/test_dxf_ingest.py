@@ -1,0 +1,83 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import ezdxf
+
+from tooling.dxf_ingest import ingest
+from tooling.inputs import file_hash
+from tooling.catalog import build
+from tooling.workbench import Workbench
+from tooling.geometry_ir import validate, evidence_errors
+from tooling.inputs import discover
+
+class DXFTests(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
+        self.root=Path(t.name);self.folder=self.root/"inputs"/"CLIP";self.folder.mkdir(parents=True)
+    def save(self,doc,name="part.dxf"):
+        p=self.folder/name;doc.saveas(p);return p
+    def result(self):
+        row=ingest(self.root)["sources"][0]
+        self.assertEqual(row["status"],"imported")
+        dest=(self.folder/row["manifest"]).parent
+        return dest,json.loads((dest/"metadata.json").read_text())
+    def test_bulge_units_layers_and_editor(self):
+        d=ezdxf.new("R2010",units=1)
+        d.layers.new("PROFILE")
+        m=d.modelspace()
+        m.add_lwpolyline([(0,0,0),(2,0,1),(2,2,0),(0,2,0)],format="xyb",close=True,dxfattribs={"layer":"PROFILE"})
+        m.add_circle((1,1),.25)
+        p=self.save(d,"part.DXF");h=file_hash(p)
+        dest,meta=self.result()
+        self.assertEqual(meta["mm_per_source_unit"],25.4)
+        self.assertEqual(len(meta["explicit_closed_entities"]),2)
+        self.assertTrue(meta["draft_available"])
+        ir=json.loads((dest/"geometry.draft.json").read_text())
+        self.assertEqual([e["type"] for e in ir["entities"]].count("arc"),1)
+        self.assertAlmostEqual(next(e["radius"] for e in ir["entities"] if e["type"]=="circle"),6.35)
+        self.assertEqual(validate(ir).status,"verified")
+        self.assertFalse(evidence_errors(ir,discover(self.root)[0]["inputs"]))
+        path=(dest/"geometry.draft.json").relative_to(self.folder).as_posix()
+        self.assertEqual(Workbench(self.root).load("CLIP",path)["ir"],ir)
+        self.assertIn(path,[x["path"] for x in build(self.root)["workspaces"][0]["choices"]])
+        self.assertEqual(file_hash(p),h)
+        self.assertEqual(self.result()[0],dest)
+        (self.folder/"input.md").write_text("Change requested")
+        new,_=self.result()
+        self.assertNotEqual(new,dest)
+        self.assertTrue(dest.exists())
+        self.assertEqual(len(build(self.root)["workspaces"][0]["dxf_inspections"]),1)
+    def test_unknown_units_and_unsupported(self):
+        d=ezdxf.new("R2010",units=0)
+        d.modelspace().add_line((0,0),(10,0));self.save(d)
+        dest,meta=self.result()
+        self.assertEqual(meta["units"],"unitless")
+        self.assertEqual(validate(json.loads((dest/"geometry.draft.json").read_text())).status,"unresolved")
+        d.modelspace().add_ellipse((4,4),major_axis=(2,0),ratio=.5)
+        self.save(d)
+        dest,meta=self.result()
+        self.assertFalse(meta["draft_available"])
+        self.assertFalse((dest/"geometry.draft.json").exists())
+        self.assertIn("ELLIPSE",[e["type"] for e in meta["unsupported"]])
+    def test_tilt_and_bad_file(self):
+        d=ezdxf.new("R2010",units=4)
+        d.modelspace().add_line((0,0,2),(1,1,3))
+        self.save(d)
+        dest,meta=self.result()
+        self.assertFalse(meta["draft_available"])
+        (self.folder/"bad.dxf").write_text("not dxf")
+        self.assertEqual(ingest(self.root)["sources"][0]["status"],"blocked")
+    def test_negative_bulge_and_ocs(self):
+        d=ezdxf.new("R2010",units=4)
+        d.modelspace().add_lwpolyline([(0,0,-1),(10,0,0)],format="xyb")
+        d.modelspace().add_arc((10,10),3,0,90,dxfattribs={"extrusion":(0,0,-1)})
+        self.save(d)
+        dest,meta=self.result()
+        self.assertTrue(meta["draft_available"])
+        ir=json.loads((dest/"geometry.draft.json").read_text())
+        self.assertEqual(validate(ir).status,"verified")
+        self.assertEqual(ir["entities"][1]["center"],[-10,10])
+        self.assertAlmostEqual(ir["entities"][1]["start"][0],-10)
+        self.assertAlmostEqual(ir["entities"][1]["start"][1],13)
+if __name__=="__main__":unittest.main()

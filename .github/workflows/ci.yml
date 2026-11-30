@@ -112,3 +112,12 @@ jobs:
           path: |
             ${{ runner.temp }}/step-report.json
             inputs/*/output/step/**
+      - run: python -m unittest discover -s tests -p test_dxf_ingest.py -v
+      - run: python -m tooling.dxf_ingest > "$RUNNER_TEMP/dxf-report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dxf-inspection
+          path: |
+            ${{ runner.temp }}/dxf-report.json
+            inputs/*/output/dxf/**

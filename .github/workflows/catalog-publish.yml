@@ -31,14 +31,20 @@ jobs:
         with:
           name: step-report
           path: ${{ runner.temp }}/step-report.json
+      - run: python -m unittest discover -s tests -p test_dxf_ingest.py -v
+      - run: python -m tooling.dxf_ingest --allow-blocked > "$RUNNER_TEMP/dxf-report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dxf-report
+          path: ${{ runner.temp }}/dxf-report.json
       - run: python -m tooling.catalog
       - run: python -m tooling.catalog --check
       - name: Publish generated candidates and catalog only
         run: |
           git add -- inputs/catalog.json inputs/catalog.js
-          git add -- ':(glob)inputs/*/output/constraints/**' ':(glob)inputs/*/output/revisions/**' ':(glob)inputs/*/output/step/**' || {
+          git add -- ':(glob)inputs/*/output/constraints/**' ':(glob)inputs/*/output/revisions/**' ':(glob)inputs/*/output/step/**' ':(glob)inputs/*/output/dxf/**' || {
             # Git may reject an unmatched pathspec; stage existing generated files only.
-            git ls-files --others --exclude-standard -z -- ':(glob)inputs/*/output/constraints/**' ':(glob)inputs/*/output/revisions/**' ':(glob)inputs/*/output/step/**' | xargs -0 -r git add --
+            git ls-files --others --exclude-standard -z -- ':(glob)inputs/*/output/constraints/**' ':(glob)inputs/*/output/revisions/**' ':(glob)inputs/*/output/step/**' ':(glob)inputs/*/output/dxf/**' | xargs -0 -r git add --
           }
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"

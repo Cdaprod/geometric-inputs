@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "units": "mm",
+  "context_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "entities": [
+    {
+      "id": "line",
+      "type": "line",
+      "confidence": 1,
+      "source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start": [
+        0,
+        0
+      ],
+      "end": [
+        3,
+        0
+      ]
+    }
+  ],
+  "constraints": [],
+  "unresolved": []
+}

@@ -149,6 +149,7 @@ def reconcile(root, size=1024):
                               "reference_sha256": file_hash(folder / ref),
                               "generated_sha256": file_hash(folder / gen), **result})
         proposal = next((s for s in item["inputs"] if s["path"] == "geometry.ir.json"), None)
+        step_sources = [s for s in item["inputs"] if Path(s["path"]).suffix.lower() in (".step", ".stp")]
         geometry = None
         geometry_ir = None
         if proposal:
@@ -220,6 +221,7 @@ def reconcile(root, size=1024):
         if controls or blocked or gates or geometry is not None or interpretations:
             write_once(manifest, record)
         status = ("blocked" if blocked or any(not g["pass"] for g in gates) else
+                  "native_cad_input" if step_sources and not controls and geometry is None and not interpretations else
                   "awaiting_reference" if not controls and geometry is None and not interpretations else
                   "accepted" if prior and prior["revision"] == key else "candidate")
         report.append({"workspace": folder.name, "revision": key, "status": status,
@@ -228,6 +230,7 @@ def reconcile(root, size=1024):
                        "controls": controls, "blocked": blocked, "gates": gates,
                        **({"geometry": record["geometry"]} if geometry is not None else {}),
                        **({"interpretations": interpretations} if interpretations else {}),
+                       **({"step_sources": step_sources} if step_sources else {}),
                        "manifest": manifest.relative_to(folder).as_posix() if manifest.exists() else None})
     return {"schema_version": 1, "workspaces": report}
 

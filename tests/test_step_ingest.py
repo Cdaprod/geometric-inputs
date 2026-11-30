@@ -22,6 +22,8 @@ class StepInputTests(unittest.TestCase):
         p=self.folder/"part.STEP"
         cq.exporters.export(cq.Workplane("XY").box(20,10,5),str(p),exportType="STEP")
         sha=file_hash(p)
+        from tooling.reconcile import reconcile
+        self.assertEqual(reconcile(self.root,128)["workspaces"][0]["status"],"native_cad_input")
         a=ingest(self.root)
         row=a["sources"][0]
         self.assertEqual(row["status"],"imported")
@@ -45,6 +47,18 @@ class StepInputTests(unittest.TestCase):
         (target/"metadata.json").write_text("corrupt")
         with self.assertRaises(ValueError):
             ingest(self.root)
+
+    def test_replaced_source_has_new_inspection_and_old_history(self):
+        p=self.folder/"part.step"
+        cq.exporters.export(cq.Workplane("XY").box(10,10,5),str(p))
+        a=ingest(self.root)["sources"][0]
+        cq.exporters.export(cq.Workplane("XY").box(15,10,5),str(p))
+        b=ingest(self.root)["sources"][0]
+        self.assertNotEqual(a["source_sha256"],b["source_sha256"])
+        self.assertTrue((self.folder/a["manifest"]).is_file())
+        w=build(self.root)["workspaces"][0]
+        self.assertEqual(len(w["step_inspections"]),1)
+        self.assertEqual(w["step_inspections"][0]["source_sha256"],b["source_sha256"])
 
     def test_wire_only_and_bad_input(self):
         p=self.folder/"line.stp"

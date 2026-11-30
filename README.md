@@ -17,6 +17,12 @@ python -m tooling.workbench
 
 Visit [the local workbench](http://127.0.0.1:8765/inputs/index.html) on the same computer.
 
+### Finger drawing (works without the server)
+
+Open **Freehand input** in index.html. Choose the uppercase workspace, draw with your finger or mouse, and add a sketch note. Undo removes the last stroke. **Capture CAD draft** samples the separate analytic canvas into a visual reference; it does not replace the exact IR. **Export source ZIP** contains workspace-relative `.ink.json` (original strokes) and SVG; for a new namespace optionally include initial input.md. Extract into the repository and commit, without overwriting an existing journal. **Save source** writes the immutable source pair directly when the loopback service is running. Existing generated output and acceptance are untouched.
+
+CI interprets committed ink using conservative polyline simplification and closed-circle recognition, writes a unitless candidate JSON and SVG under the revision's sketches directory, then publishes generated candidates and the catalog. When the interpretation fits Geometry IR v1 (up to 32 entities), it also generates `geometry.draft.json`, selectable in the workbench's geometry source menu. All dimensions remain unresolved until explicitly supplied. This is not semantic image understanding, metric CAD, or automatic design approval.
+
 ### Work visually — no images required
 
 1. Expand **Create workspace**, enter an uppercase name (e.g. CABLEGUIDE), and describe the idea. The page creates only `inputs/CABLEGUIDE/input.md` and opens an empty unitless sketch.
@@ -78,7 +84,7 @@ The examples above are illustrative, not generated artifacts. All five initial i
 
 ## Static repository catalog
 
-Every input push is scanned into a versioned inventory. The read-only CI job generates `inputs/catalog.json` (structured inventory, notes, references, output paths and bounded IR drafts) and its classic-script companion `inputs/catalog.js`. A separate main-only publisher commits only these two generated files when their content changes. Catalog identity hashes workspace content, not the Git commit itself, so publication is idempotent. No force pushes or source modifications.
+Every input push is scanned into a versioned inventory. The read-only CI job generates `inputs/catalog.json` (structured inventory, notes, references, output paths and bounded IR drafts) and its classic-script companion `inputs/catalog.js`. A separate main-only publisher reconciles and commits generated candidate files under output/constraints and output/revisions, plus these two catalog files, when their content changes. Blocked candidates may be published for inspection; no acceptance pointer is written. Catalog identity hashes workspace content, not the Git commit itself, so publication is idempotent. No force pushes or source modifications.
 
 The index uses the local service when available; otherwise it consumes the committed catalog and enables an offline sketch immediately. Static IR is an editable, unverified draft, not accepted geometry. Static mode cannot write into the repository or solve constraints. Existing committed files can be browsed or downloaded. After a new catalog commit, pull/sync the repository to refresh local previews.
 
@@ -95,7 +101,7 @@ python -m tooling.inputs validate
 python -m unittest discover -s tests -p test_inputs.py -v
 ```
 
-CI discovers input workspaces dynamically, checks the namespace, and produces a read-only SHA-256 inventory as a CI artifact. An inventory is not a provenance graph: future operations will explicitly record derivation relationships. CI does not write to the repository, run arbitrary user inputs, or fabricate parts.
+CI discovers input workspaces dynamically, checks the namespace, and produces a read-only SHA-256 inventory as a CI artifact. An inventory is not a provenance graph: future operations will explicitly record derivation relationships. Read-only CI does not write to the repository; the separate main-only publisher writes generated candidates and catalogs only. Neither runs arbitrary user inputs or fabricates parts.
 
 ## Templates
 
@@ -107,7 +113,7 @@ Neptune Observatory is a downstream fabrication destination, not the creative or
 
 ## Continuous reference reconciliation
 
-Append requests or corrections to `input.md` and add images directly to `inputs/NAME/`. A changed source snapshot creates a new candidate; unchanged control maps can be reused. The previous accepted reference baseline is never replaced automatically. See [reference operation](templates/operations/reference-constraints/README.md) and [pipeline design](templates/operations/reference-constraints/PIPELINE.md). CI publishes candidate files for review, not automatic repository commits. Image interpretation and CAD remain separate future operations.
+Append requests or corrections to `input.md` and add images directly to `inputs/NAME/`. A changed source snapshot creates a new candidate; unchanged control maps can be reused. The previous accepted reference baseline is never replaced automatically. See [reference operation](templates/operations/reference-constraints/README.md) and [pipeline design](templates/operations/reference-constraints/PIPELINE.md). CI publishes candidate files for review; the main-only publisher also persists generated candidates without accepting them. Image interpretation and CAD remain separate future operations.
 
 ## Geometry IR
 

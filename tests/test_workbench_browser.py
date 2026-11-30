@@ -22,7 +22,7 @@ class BrowserTests(unittest.TestCase):
         folder = self.root / "inputs" / "CLIP"
         folder.mkdir(parents=True)
         self.folder = folder
-        for filename in ("index.html", "workbench.css", "workbench.js"):
+        for filename in ("index.html", "workbench.css", "workbench.js", "ink.js"):
             shutil.copyfile(Path(__file__).resolve().parents[1] / "inputs" / filename, self.root / "inputs" / filename)
         note = folder / "input.md"
         note.write_text("Reference journal\n")
@@ -98,6 +98,44 @@ class BrowserTests(unittest.TestCase):
             self.assertFalse((folder/"output").exists())
             browser.close()
 
+    def test_ink_source_save_and_static_export(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            page=browser.new_page(viewport={"width":390,"height":844},has_touch=True)
+            page.goto(self.url)
+            expect(page.locator("#connection")).to_have_text("Local workbench")
+            page.locator("#ink-target").fill("CLIP")
+            pad=page.locator("#ink-pad")
+            pad.scroll_into_view_if_needed()
+            b=pad.bounding_box()
+            page.mouse.move(b["x"]+40,b["y"]+40)
+            page.mouse.down()
+            page.mouse.move(b["x"]+150,b["y"]+80,steps=10)
+            page.mouse.up()
+            expect(page.locator("#ink-pad polyline")).to_have_count(1)
+            page.locator("#ink-save").click()
+            expect(page.locator("#ink-status")).to_contain_text("Saved source")
+            self.assertEqual(len(list(self.folder.glob("*.ink.json"))),1)
+            self.assertEqual(len(list(self.folder.glob("sketch-*.svg"))),1)
+            page.goto((self.root/"inputs/index.html").as_uri())
+            expect(page.locator("#connection")).to_have_text("Offline / file")
+            page.locator("#ink-target").fill("NEWIDEA")
+            pad=page.locator("#ink-pad")
+            pad.scroll_into_view_if_needed()
+            b=pad.bounding_box()
+            page.mouse.move(b["x"]+30,b["y"]+30)
+            page.mouse.down()
+            page.mouse.move(b["x"]+120,b["y"]+70,steps=10)
+            page.mouse.up()
+            with page.expect_download() as event:
+                page.locator("#ink-export").click()
+            import zipfile
+            with zipfile.ZipFile(event.value.path()) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(len(archive.namelist()),2)
+                self.assertTrue(all(n.startswith("inputs/NEWIDEA/") for n in archive.namelist()))
+            browser.close()
+
     def test_static_catalog_without_service(self):
         from tooling.catalog import files
         for name, content in files(self.root).items():
@@ -125,6 +163,7 @@ class BrowserTests(unittest.TestCase):
             page.locator("#open").click()
             handle=page.locator('#canvas [data-port="end"]')
             expect(handle).to_be_visible()
+            handle.scroll_into_view_if_needed()
             box=handle.bounding_box()
             x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
             page.mouse.move(x,y); page.mouse.down(); page.mouse.move(x+30,y-12,steps=4); page.mouse.up()

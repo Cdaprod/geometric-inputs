@@ -18,8 +18,9 @@ from tooling.geometry_ir import (context_hash, evidence_errors, parse, validate,
                                  canonical_hash, verify, MAX_BYTES)
 
 REVISION = re.compile(r"output/revisions/[0-9a-f]{64}/geometry\.ir\.json\Z")
+SKETCH_DRAFT = re.compile(r"output/revisions/[0-9a-f]{64}/sketches/[0-9a-f]{64}/geometry\.draft\.json\Z")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-               ".webp": "image/webp"}
+               ".webp": "image/webp", ".svg": "image/svg+xml"}
 MAX_BODY = 512_000
 MAX_IMAGE = 24_000_000
 
@@ -87,11 +88,11 @@ class Workbench:
                         pass
                 choices = []
                 for path, record in sorted(known.items()):
-                    if path == "geometry.ir.json" or REVISION.fullmatch(path):
+                    if path == "geometry.ir.json" or REVISION.fullmatch(path) or SKETCH_DRAFT.fullmatch(path):
                         rev = path.split("/")[2] if path != "geometry.ir.json" else None
                         choices.append({"path": path, "sha256": record["sha256"],
-                                        "kind": "proposal" if rev is None else "revision",
-                                        "baseline_pointer": rev is not None and rev == accepted})
+                                        "kind": "proposal" if rev is None else "sketch" if SKETCH_DRAFT.fullmatch(path) else "revision",
+                                        "baseline_pointer": rev is not None and rev == accepted and not SKETCH_DRAFT.fullmatch(path)})
                 images = [s["path"] for s in item["inputs"]
                           if Path(s["path"]).suffix.lower() in IMAGE_TYPES and s["size_bytes"] <= MAX_IMAGE]
                 result.append({"name": name, "context_sha256": context_hash(item["inputs"]),
@@ -115,7 +116,7 @@ class Workbench:
                         "proposal_sha256": current, "context_sha256": context, "stale": False,
                         "ir": {"schema_version": 1, "units": "unitless", "context_sha256": context,
                                "entities": [], "constraints": [], "unresolved": []}}
-            if path not in known or not (path == "geometry.ir.json" or REVISION.fullmatch(path)):
+            if path not in known or not (path == "geometry.ir.json" or REVISION.fullmatch(path) or SKETCH_DRAFT.fullmatch(path)):
                 raise ValueError("not a selectable IR")
             raw = read_small(folder / path)
             if sha(raw) != known[path]["sha256"]:
@@ -127,6 +128,15 @@ class Workbench:
                 manifest = json.loads(read_small(folder / manifest_path))
                 if manifest.get("revision") != path.split("/")[2] or manifest.get("geometry", {}).get("files", {}).get("geometry.ir.json") != sha(raw):
                     raise ValueError("revision IR is not bound to its manifest")
+            if SKETCH_DRAFT.fullmatch(path):
+                manifest_path = "/".join(path.split("/")[:3]) + "/manifest.json"
+                if manifest_path not in known:
+                    raise ValueError("sketch revision manifest missing")
+                manifest = json.loads(read_small(folder / manifest_path))
+                if manifest.get("revision") != path.split("/")[2] or not any(
+                        x.get("source_sha256") == path.split("/")[4] and x.get("files", {}).get(path) == sha(raw)
+                        for x in manifest.get("interpretations", [])):
+                    raise ValueError("sketch IR is not bound to its manifest")
             ir, issues = parse(raw)
             if issues:
                 raise ValueError("IR cannot be opened: " + issues[0].code.value)
@@ -191,6 +201,32 @@ class Workbench:
             atomic_write(path, old + addition.encode("utf-8"))
             return {"workspace": name, "saved": [f"inputs/{name}/input.md"],
                     "context_sha256": context_hash(self.item(name)["inputs"])}
+
+    def save_ink(self, request):
+        from tooling.ink import parse_ink, encode, svg_for
+        with self.lock:
+            name = request.get("workspace")
+            if not isinstance(name, str) or not NAME.fullmatch(name):
+                raise ValueError("invalid workspace name")
+            raw = encode(request["ink"])
+            d = parse_ink(raw)
+            folder = self.folder(name)
+            existing = {item["input"] for item in discover(self.root)}
+            if name not in existing:
+                self.create({"workspace": name, "note": request.get("initial_note")})
+            stem = "sketch-" + sha(raw)
+            sources = {s["path"] for s in self.item(name)["inputs"]}
+            saved = []
+            for filename, data in ((stem+".ink.json", raw), (stem+".svg", svg_for(d["strokes"]).encode())):
+                path = folder / filename
+                if filename in sources:
+                    if read_small(path, MAX_BODY) != data:
+                        raise Conflict("immutable sketch file differs")
+                else:
+                    with path.open("xb") as f:
+                        f.write(data)
+                saved.append(f"inputs/{name}/{filename}")
+            return {"saved": saved}
 
     def notes(self, name):
         with self.lock:
@@ -261,7 +297,7 @@ class Workbench:
         parsed, issues = parse(draft)
         if issues:
             raise ValueError("IR rejected: " + ", ".join(i.code.value for i in issues))
-        if not any(v["edited"] or v["removed"] for v in changed.values()) and draft["units"] == base["units"]:
+        if not any(v["edited"] or v["removed"] for v in changed.values()) and draft["units"] == base["units"] and not (loaded["path"] and SKETCH_DRAFT.fullmatch(loaded["path"])):
             raise ValueError("no geometric change to save")
         evidence = {"schema_version": 1, "kind": "human-workbench-edit", "workspace": name,
                     "parent": {"path": loaded["path"], "sha256": loaded["sha256"],
@@ -331,6 +367,7 @@ def handler_for(workbench, host, port):
     assets = {"": ("index.html", "text/html; charset=utf-8"),
               "index.html": ("index.html", "text/html; charset=utf-8"),
               "workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
+              "ink.js": ("ink.js", "text/javascript; charset=utf-8"),
               "catalog.js": ("catalog.js", "text/javascript; charset=utf-8"),
               "workbench.css": ("workbench.css", "text/css; charset=utf-8")}
 
@@ -344,7 +381,10 @@ def handler_for(workbench, host, port):
                 self.send_header("Content-Disposition", "attachment")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+            if media == "image/svg+xml":
+                self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+            else:
+                self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(data)
 
@@ -398,6 +438,8 @@ def handler_for(workbench, host, port):
                     response = workbench.check(request)
                 elif self.path == "/api/save":
                     response = workbench.save(request)
+                elif self.path == "/api/ink":
+                    response = workbench.save_ink(request)
                 elif self.path == "/api/create":
                     response = workbench.create(request)
                 elif self.path == "/api/append-note":

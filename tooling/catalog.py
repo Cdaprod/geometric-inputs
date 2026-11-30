@@ -10,7 +10,8 @@ import re
 from tooling.inputs import ROOT, discover
 
 REVISION = re.compile(r"output/revisions/[0-9a-f]{64}/geometry\.ir\.json\Z")
-IMAGE_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp"}
+SKETCH_DRAFT = re.compile(r"output/revisions/[0-9a-f]{64}/sketches/[0-9a-f]{64}/geometry\.draft\.json\Z")
+IMAGE_SUFFIXES = {".png", ".jpeg", ".jpg", ".webp", ".svg"}
 MAX_INLINE = 256_000
 MAX_CATALOG = 16_000_000
 
@@ -50,12 +51,12 @@ def build(root):
         accepted = pointer.get("revision") if pointer else None
         choices = []
         for path, record in sorted(known.items()):
-            if path != "geometry.ir.json" and not REVISION.fullmatch(path):
+            if path != "geometry.ir.json" and not (REVISION.fullmatch(path) or SKETCH_DRAFT.fullmatch(path)):
                 continue
             rev = path.split("/")[2] if path != "geometry.ir.json" else None
             choices.append({"path": path, "sha256": record["sha256"],
-                            "kind": "proposal" if rev is None else "revision",
-                            "baseline_pointer": rev is not None and rev == accepted,
+                            "kind": "proposal" if rev is None else "sketch" if SKETCH_DRAFT.fullmatch(path) else "revision",
+                            "baseline_pointer": rev is not None and rev == accepted and not SKETCH_DRAFT.fullmatch(path),
                             "draft": inline(folder, record, True)})
         workspaces.append({"name": name,
                            "inputs": item["inputs"], "artifacts": item["outputs"],
@@ -64,7 +65,7 @@ def build(root):
                            "outputs": list(outputs),
                            "notes": inline(folder, sources.get("input.md")),
                            "has_notes": "input.md" in sources,
-                           "previews": [p for p in outputs if p.endswith("/geometry.preview.svg")]})
+                           "previews": [p for p in outputs if p.endswith("/geometry.preview.svg") or p.endswith("/interpretation.svg")]})
     return {"schema_version": 1,
             "inventory_sha256": hashlib.sha256(encode(inventory).encode()).hexdigest(),
             "workspaces": workspaces}

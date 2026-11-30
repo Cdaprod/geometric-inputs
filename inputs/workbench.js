@@ -66,7 +66,7 @@ async function showWorkspace() {
   const w=currentWorkspace();
   $("revision").replaceChildren(); $("references").replaceChildren(); $("outputs").replaceChildren(); $("notes").textContent="";
   if(!w)return;
-  for(const c of w.choices) $("revision").append(option(c.path,c.kind==="proposal"?"Current proposal":(c.baseline_pointer?"Baseline pointer · ":"Revision · ")+c.path.split("/")[2].slice(0,12)));
+  for(const c of w.choices) $("revision").append(option(c.path,c.kind==="proposal"?"Current proposal":c.kind==="sketch"?"Ink interpretation · "+c.path.split("/")[4].slice(0,8)+" / "+c.path.split("/")[2].slice(0,8):(c.baseline_pointer?"Baseline pointer · ":"Revision · ")+c.path.split("/")[2].slice(0,12)));
   for(const p of w.images) {
     const figure=document.createElement("figure"), img=document.createElement("img"), cap=document.createElement("figcaption");
     img.loading="lazy"; img.alt=p; img.src=connected?query("/api/image",{workspace:w.name,path:p}):staticPath(w.name,p); cap.textContent=p; figure.append(img,cap); $("references").append(figure);

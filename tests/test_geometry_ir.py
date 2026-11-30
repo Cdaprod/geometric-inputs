@@ -63,7 +63,7 @@ class GeometryTests(unittest.TestCase):
     def test_corrupted_solution(self):
         d=sketch()
         r=validate(d)
-        r.solved_geometry[0]["end"][0]+=2
+        next(e for e in r.solved_geometry if e["id"]=="a")["end"][0]+=2
         self.assertTrue(verify(d,r.solved_geometry))
 
     def test_unknown_never_solved(self):

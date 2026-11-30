@@ -204,7 +204,7 @@ def inspect(source,out,context):
                 raise ValueError("geometry limit")
             for i,p in enumerate(parts):
                 eid=f"dxf{len(entities)+1}"
-                entities.append({**p,"id":eid,"source":context["source_sha256"],"confidence":1})
+                entities.append({**p,"id":eid,"source":context["source_sha256"],"confidence":1,"layer":layer})
                 record["ir_ids"].append(eid)
             paths.extend(local);count+=n
         except (ValueError,TypeError,ArithmeticError,AttributeError,NotImplementedError) as exc:

@@ -21,7 +21,7 @@ Visit [the local workbench](http://127.0.0.1:8765/inputs/index.html) on the same
 
 Open **Freehand input** in index.html. Choose the uppercase workspace, draw with your finger or mouse, and add a sketch note. Undo removes the last stroke. **Capture CAD draft** samples the separate analytic canvas into a visual reference; it does not replace the exact IR. **Export source ZIP** contains workspace-relative `.ink.json` (original strokes) and SVG; for a new namespace optionally include initial input.md. Extract into the repository and commit, without overwriting an existing journal. **Save source** writes the immutable source pair directly when the loopback service is running. Existing generated output and acceptance are untouched.
 
-CI interprets committed ink using conservative polyline simplification and closed-circle recognition, writes a unitless candidate JSON and SVG under the revision's sketches directory, then publishes generated candidates and the catalog. This is not semantic image understanding, metric CAD, or automatic design approval.
+CI interprets committed ink using conservative polyline simplification and closed-circle recognition, writes a unitless candidate JSON and SVG under the revision's sketches directory, then publishes generated candidates and the catalog. When the interpretation fits Geometry IR v1 (up to 32 entities), it also generates `geometry.draft.json`, selectable in the workbench's geometry source menu. All dimensions remain unresolved until explicitly supplied. This is not semantic image understanding, metric CAD, or automatic design approval.
 
 ### Work visually — no images required
 

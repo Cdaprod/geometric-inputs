@@ -30,7 +30,8 @@
   pad.addEventListener("pointermove",e=>{
     if(e.pointerId!==activeInk)return;
     const s=strokes[strokes.length-1];
-    for(const sample of (e.getCoalescedEvents?.()||[e])){
+    const samples=e.getCoalescedEvents?.();
+    for(const sample of (samples?.length?samples:[e])){
       if(strokes.reduce((n,x)=>n+x.length,0)>=8000)break;
       const p=point(sample), last=s[s.length-1];
       if(p[0]!==last[0]||p[1]!==last[1])s.push(p);

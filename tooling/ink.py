@@ -124,3 +124,20 @@ def interpret(raw):
             "algorithm":"rdp-circle-v1","unresolved":["physical scale","intended constraints"],
             "entities":entities}
     return result,svg_for(lines,circles)
+
+
+def as_ir(candidate, sources):
+    """Convert a bounded interpretation into the existing neutral editable IR."""
+    from tooling.geometry_ir import context_hash, parse
+    entities = candidate["entities"]
+    if not 1 <= len(entities) <= 32:
+        return None
+    source = candidate["source_sha256"]
+    ir = {"schema_version":1, "units":"unitless", "context_sha256":context_hash(sources),
+          "entities":[{**e, "id":f"ink{i+1}", "confidence":0.5, "source":source}
+                      for i,e in enumerate(entities)],
+          "constraints":[],
+          "unresolved":[{"quantity":q,"source":source,"confidence":0}
+                        for q in candidate["unresolved"]]}
+    parsed, issues = parse(ir)
+    return parsed if not issues else None

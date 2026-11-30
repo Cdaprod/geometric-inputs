@@ -39,6 +39,13 @@ class InkTests(unittest.TestCase):
             report=reconcile(root,128)["workspaces"][0]
             self.assertEqual(report["status"],"candidate")
             self.assertEqual(len(report["interpretations"]),1)
+            path=next(p for p in report["interpretations"][0]["files"] if p.endswith("geometry.draft.json"))
+            loaded=workbench.load("NEWIDEA",path)
+            self.assertFalse(loaded["stale"])
+            self.assertEqual(loaded["ir"]["units"],"unitless")
+            self.assertEqual(len(loaded["ir"]["entities"]),1)
+            from tooling.catalog import build
+            self.assertIn(path,[c["path"] for c in build(root)["workspaces"][0]["choices"]])
             self.assertEqual(report,reconcile(root,128)["workspaces"][0])
             self.assertFalse((root/"inputs/NEWIDEA/output/accepted.json").exists())
             request["ink"]=sketch([[[15,15],[100,50]]])

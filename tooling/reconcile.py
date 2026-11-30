@@ -19,7 +19,9 @@ def pipeline(size):
     return {"schema_version": 1, "controls": settings(size),
             "reconciler_sha256": file_hash(Path(__file__)),
             "discovery_sha256": file_hash(Path(__file__).with_name("inputs.py")),
-            "ink_sha256": file_hash(Path(ink.__file__))}
+            "ink_sha256": file_hash(Path(ink.__file__)),
+            "geometry_ir_sha256": file_hash(Path(__file__).with_name("geometry_ir.py")),
+            "geometry_schema_sha256": file_hash(Path(__file__).with_name("geometry_ir.schema.json"))}
 
 
 def snapshot(item, size):
@@ -198,15 +200,21 @@ def reconcile(root, size=1024):
             if source["size_bytes"] > ink.MAX_BYTES:
                 raise ValueError("ink source too large")
             raw = source_path.read_bytes()
-            if file_hash(source_path) != source["sha256"] or ink.hashlib.sha256(raw).hexdigest() != source["sha256"]:
+            if ink.hashlib.sha256(raw).hexdigest() != source["sha256"]:
                 raise ValueError("ink source changed during reconciliation")
             candidate, preview = ink.interpret(raw)
             dest = manifest.parent / "sketches" / source["sha256"]
+            draft_ir = ink.as_ir(candidate, item["inputs"])
+            candidate["draft_status"] = "available" if draft_ir is not None else "too_complex_or_invalid_for_ir_v1"
             write_once(dest / "interpretation.json", candidate)
             write_text_once(dest / "interpretation.svg", preview)
+            files = [dest/"interpretation.json",dest/"interpretation.svg"]
+            if draft_ir is not None:
+                write_once(dest/"geometry.draft.json", draft_ir)
+                files.append(dest/"geometry.draft.json")
             interpretations.append({"source": source["path"], "source_sha256": source["sha256"],
                                     "files": {p.relative_to(folder).as_posix(): file_hash(p)
-                                              for p in (dest/"interpretation.json",dest/"interpretation.svg")}})
+                                              for p in files}})
         if interpretations:
             record["interpretations"] = interpretations
         if controls or blocked or gates or geometry is not None or interpretations:

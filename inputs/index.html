@@ -11,13 +11,13 @@
 <header><div><span class="eyebrow">GEOMETRIC INPUTS</span><h1>Geometry workbench</h1><p>Reference → interpretation → editable proposal → checked revision</p></div><span id="connection" class="pill">Connecting…</span></header>
 <main>
 <aside class="sidebar panel">
-<h2>Workspaces</h2><label for="workspace">Input namespace</label><select id="workspace"></select>
+<h2>Workspaces</h2><details id="create-tools"><summary>+ Create workspace</summary><label for="new-name">Uppercase namespace</label><input id="new-name" pattern="[A-Z]+" placeholder="CABLEGUIDE" autocomplete="off" autocapitalize="characters"><label for="initial-note">What do you want to make?</label><textarea id="initial-note" rows="4" maxlength="16000" placeholder="Describe the design or problem to solve. No image required."></textarea><button id="create" class="primary">Create workspace</button></details><label for="workspace">Input namespace</label><select id="workspace"></select>
 <label for="revision">Geometry source</label><select id="revision"></select>
 <div class="row"><button id="open">Open</button><button id="new">New sketch</button></div>
 <details open><summary>Reference images</summary><div id="references" class="references"></div></details>
-<details><summary>Input journal</summary><pre id="notes"></pre></details>
+<details id="journal-tools"><summary>Input journal</summary><pre id="notes"></pre><label for="journal-entry">Append instructions</label><textarea id="journal-entry" rows="3" maxlength="16000" placeholder="Add a correction or new requirement."></textarea><button id="append-note">Append to input.md</button></details>
 <details><summary>Generated outputs</summary><div id="outputs" class="files"></div></details>
-<details id="offline-tools"><summary>Portable / offline draft</summary><label for="import">Open IR JSON</label><input id="import" type="file" accept=".json,application/json"><button id="download">Download draft JSON</button><p class="muted">Offline files are drafts, not evidence-bound repository proposals.</p></details>
+<details id="offline-tools"><summary>Portable / offline draft</summary><label for="import">Open IR JSON</label><input id="import" type="file" accept=".json,application/json"><button id="offline-new">New offline sketch</button><button id="download">Download draft JSON</button><p class="muted">Offline files are drafts, not evidence-bound repository proposals.</p></details>
 </aside>
 <section class="stage panel">
 <div class="stage-head"><div><span class="eyebrow">PLANAR GEOMETRY</span><h2 id="title">No sketch loaded</h2></div><span id="dirty" class="pill">No draft</span></div>

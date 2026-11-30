@@ -71,6 +71,33 @@ class BrowserTests(unittest.TestCase):
             self.assertFalse(errors)
             browser.close()
 
+    def test_create_without_images_and_save(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width":1280,"height":900})
+            page.goto(self.url)
+            expect(page.locator("#connection")).to_have_text("Local workbench")
+            page.locator("#create-tools summary").click()
+            page.locator("#new-name").fill("cableguide")
+            expect(page.locator("#new-name")).to_have_value("CABLEGUIDE")
+            page.locator("#initial-note").fill("Explore a support without reference images.")
+            page.locator("#create").click()
+            expect(page.locator("#title")).to_have_text("CABLEGUIDE")
+            folder=self.root/"inputs"/"CABLEGUIDE"
+            self.assertTrue((folder/"input.md").exists())
+            page.locator("#journal-tools summary").click()
+            page.locator("#journal-entry").fill("## Revision\nStart with a simple circle.")
+            page.locator("#append-note").click()
+            expect(page.locator("#status")).to_contain_text("Journal appended")
+            page.locator("#circle").click()
+            page.locator("#note").fill("Concept circle; scale unknown.")
+            page.locator("#save").click()
+            expect(page.locator("#status")).to_contain_text("Saved source proposal")
+            self.assertEqual(json.loads((folder/"geometry.ir.json").read_text())["units"],"unitless")
+            self.assertIn("Start with a simple circle", (folder/"input.md").read_text())
+            self.assertFalse((folder/"output").exists())
+            browser.close()
+
     def test_drag_and_offline_download(self):
         with sync_playwright() as p:
             browser=p.chromium.launch()

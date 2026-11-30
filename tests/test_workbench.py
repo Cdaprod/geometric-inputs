@@ -113,6 +113,28 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(ir.read_bytes(),payload(self.ir))
         self.assertTrue(self.w.load("CLIP",rel)["stale"])
 
+    def test_create_notes_only_and_append(self):
+        created = self.w.create({"workspace":"NEWIDEA","note":"A new design without images."})
+        folder = self.root / "inputs" / "NEWIDEA"
+        self.assertEqual(list(folder.iterdir()), [folder / "input.md"])
+        before = (folder / "input.md").read_bytes()
+        self.assertEqual(created["loaded"]["ir"]["entities"], [])
+        self.assertEqual(created["loaded"]["ir"]["units"], "unitless")
+        with self.assertRaises(Conflict):
+            self.w.create({"workspace":"NEWIDEA","note":"Do not overwrite"})
+        for name in ("../ESCAPE", "bad", "BAD-NAME", "A B", "A1", ""):
+            with self.assertRaises(ValueError):
+                self.w.create({"workspace":name,"note":"invalid"})
+        with self.assertRaises(ValueError):
+            self.w.create({"workspace":"EMPTY","note":"  "})
+        request = {"workspace":"NEWIDEA","context_sha256":created["loaded"]["context_sha256"],"note":"## Correction\nUse a different interface."}
+        self.w.append_note(request)
+        self.assertTrue((folder / "input.md").read_bytes().startswith(before))
+        self.assertIn("different interface", (folder / "input.md").read_text())
+        with self.assertRaises(Conflict):
+            self.w.append_note(request)
+        self.assertFalse((folder / "output").exists())
+
     def test_catalog_and_path_boundaries(self):
         (self.root / "inputs" / "index.html").write_text("editor")
         self.assertEqual([w["name"] for w in self.w.catalog()["workspaces"]], ["CLIP"])

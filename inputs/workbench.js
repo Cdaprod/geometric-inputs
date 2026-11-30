@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const svgNS = "http://www.w3.org/2000/svg";
 const online = location.protocol === "http:" || location.protocol === "https:";
-let catalog = [], loaded = null, draft = null, selected = null, solved = null, dirty = false, drag = null, busy = false;
+let connected=false, catalog = [], loaded = null, draft = null, selected = null, solved = null, dirty = false, drag = null, busy = false;
 const clone = x => JSON.parse(JSON.stringify(x));
 const emptySource = "0".repeat(64);
 const say = (message,error=false) => { $("status").textContent=message; $("status").classList.toggle("error",error); };
@@ -28,6 +28,12 @@ function buttons() {
   $("save").disabled=$("check").disabled;
   for(const k of ["workspace","revision","open","new"])$(k).disabled=busy||!catalog.length;
   $("import").disabled=busy;
+  $("create").disabled=busy||!connected;
+  $("new-name").disabled=busy||!connected;
+  $("initial-note").disabled=busy||!connected;
+  $("append-note").disabled=busy||!connected||!catalog.length;
+  $("journal-entry").disabled=busy||!connected||!catalog.length;
+  $("offline-new").disabled=busy;
   for(const field of document.querySelectorAll("#fields input,#raw,#note,#ctype,#refa,#refb,#mode,#distance,#constraints button")) field.disabled=busy||!draft;
 }
 function updateDraft(message="Draft changed. Verify before saving.") {
@@ -196,6 +202,28 @@ function plausible(ir){
 function request(){return {...loaded,ir:draft,note:$("note").value};}
 function showResult(r){solved=r.solved_geometry||null;$("validation").textContent=JSON.stringify({status:r.status,dof:r.dof,errors:r.errors,conflicts:r.conflicts,redundant_constraints:r.redundant_constraints,backend:r.backend},null,2);draw();buttons();}
 $("workspace").addEventListener("change",()=>task(showWorkspace));
+$("new-name").addEventListener("input",()=>{$("new-name").value=$("new-name").value.toUpperCase();});
+$("create").addEventListener("click",()=>task(async()=>{
+  const name=$("new-name").value;
+  if(!/^[A-Z]+$/.test(name))throw Error("Use uppercase letters only, without spaces or separators.");
+  if(!discard())return;
+  const r=await api("/api/create",{workspace:name,note:$("initial-note").value});
+  await refreshCatalog(name);setDraft(r.loaded.ir,r.loaded);
+  $("new-name").value="";$("initial-note").value="";$("create-tools").open=false;
+  say("Created "+name+"/input.md. Start a sketch or commit the notes alone.");
+}));
+$("append-note").addEventListener("click",()=>task(async()=>{
+  const w=currentWorkspace();if(!w||!discard())return;
+  await api("/api/append-note",{workspace:w.name,context_sha256:w.context_sha256,note:$("journal-entry").value});
+  $("journal-entry").value="";
+  await refreshCatalog(w.name);
+  if(loaded?.workspace===w.name){
+    const params={workspace:w.name};if(loaded.path)params.path=loaded.path;
+    const next=await api(query("/api/load",params));setDraft(next.ir,next);
+  }
+  say("Journal appended. Existing proposals may now be stale; prior output is unchanged.");
+}));
+$("offline-new").addEventListener("click",()=>{if(discard())setDraft({schema_version:1,units:"unitless",context_sha256:emptySource,entities:[],constraints:[],unresolved:[]},null);});
 $("open").addEventListener("click",()=>task(()=>openCurrent(false)));
 $("new").addEventListener("click",()=>task(()=>openCurrent(true)));
 for(const type of ["line","circle","arc"])$(type).addEventListener("click",()=>addEntity(type));
@@ -212,5 +240,5 @@ $("check").addEventListener("click",()=>task(async()=>{const r=await api("/api/c
 $("save").addEventListener("click",()=>task(async()=>{const r=await api("/api/save",request());setDraft(r.loaded.ir,r.loaded);showResult(r.validation);await refreshCatalog(r.loaded.workspace);$("revision").value="geometry.ir.json";say("Saved source proposal and edit evidence. Review git diff, then commit both files.");}));
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
 buttons();draw();
-if(online)task(async()=>{try{await refreshCatalog();$("connection").textContent="Local workbench";say("Select a workspace and open an existing proposal, or create a new sketch.");}catch(e){$("connection").textContent="Offline / static";$("offline-tools").open=true;say("Repository service unavailable. Import and download an IR draft instead.",true);}});
+if(online)task(async()=>{try{await refreshCatalog();connected=true;$("connection").textContent="Local workbench";if(!catalog.length)$("create-tools").open=true;say("Select a workspace and open an existing proposal, or create a new sketch.");}catch(e){$("connection").textContent="Offline / static";$("offline-tools").open=true;say("Repository service unavailable. Import and download an IR draft instead.",true);}});
 else{$("connection").textContent="Offline / file";$("offline-tools").open=true;say("Direct file mode: import an IR JSON, edit and download a draft. Start the local service for workspace discovery and saving.");}

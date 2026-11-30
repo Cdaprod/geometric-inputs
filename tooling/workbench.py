@@ -13,7 +13,7 @@ import tempfile
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from tooling.inputs import ROOT, discover, file_hash
+from tooling.inputs import ROOT, NAME, discover, file_hash
 from tooling.geometry_ir import (context_hash, evidence_errors, parse, validate,
                                  canonical_hash, verify, MAX_BYTES)
 
@@ -149,6 +149,48 @@ class Workbench:
             return {"workspace": name, "path": path, "sha256": sha(raw),
                     "proposal_sha256": current, "context_sha256": context, "stale": stale, "ir": ir,
                     "solved_geometry": solved}
+
+    def create(self, request):
+        with self.lock:
+            name = request.get("workspace")
+            note = request.get("note")
+            if not isinstance(name, str) or not NAME.fullmatch(name):
+                raise ValueError("workspace must contain uppercase ASCII letters only")
+            if not isinstance(note, str) or not note.strip() or len(note) > 16000:
+                raise ValueError("initial design notes are required (1–16000 characters)")
+            discover(self.root)
+            folder = self.folder(name)
+            try:
+                folder.mkdir()
+            except FileExistsError:
+                raise Conflict("workspace already exists")
+            try:
+                with (folder / "input.md").open("xb") as f:
+                    f.write(("# " + name + "\n\n" + note.strip() + "\n").encode("utf-8"))
+            except BaseException:
+                (folder / "input.md").unlink(missing_ok=True)
+                folder.rmdir()
+                raise
+            return {"workspace": name, "loaded": self.load(name),
+                    "saved": [f"inputs/{name}/input.md"]}
+
+    def append_note(self, request):
+        with self.lock:
+            name = request.get("workspace")
+            note = request.get("note")
+            if not isinstance(note, str) or not note.strip() or len(note) > 16000:
+                raise ValueError("journal entry required (1–16000 characters)")
+            item = self.item(name)
+            if context_hash(item["inputs"]) != request.get("context_sha256"):
+                raise Conflict("workspace changed; reload before appending")
+            path = self.folder(name) / "input.md"
+            old = read_small(path) if path.exists() else b""
+            addition = ("\n\n" if old else "# " + name + "\n\n") + note.strip() + "\n"
+            if len(old) + len(addition.encode()) > MAX_BYTES:
+                raise ValueError("journal exceeds workbench size limit")
+            atomic_write(path, old + addition.encode("utf-8"))
+            return {"workspace": name, "saved": [f"inputs/{name}/input.md"],
+                    "context_sha256": context_hash(self.item(name)["inputs"])}
 
     def notes(self, name):
         with self.lock:
@@ -349,10 +391,16 @@ def handler_for(workbench, host, port):
                 if not 0 < count <= MAX_BODY:
                     raise ValueError("invalid body size")
                 request = json.loads(self.rfile.read(count))
+                if not isinstance(request, dict):
+                    raise ValueError("expected JSON object")
                 if self.path == "/api/check":
                     response = workbench.check(request)
                 elif self.path == "/api/save":
                     response = workbench.save(request)
+                elif self.path == "/api/create":
+                    response = workbench.create(request)
+                elif self.path == "/api/append-note":
+                    response = workbench.append_note(request)
                 else:
                     self.send(404, payload({"error": "not found"})); return
                 self.send(200, payload(response))
